@@ -148,13 +148,19 @@ def _matches(selector: str, tag: str, attrs: list[tuple[str, str | None]]) -> bo
 #: Attributes that take an element out of the reading. ``aria-hidden`` is the
 #: one that matters: it already hides the element from assistive technology,
 #: and narrating what a screen reader is told to ignore would have this
-#: feature contradict the page it is trying to help.
+#: feature contradict the page it is trying to help. ``role="tooltip"`` is the
+#: other: a definition the reader opens on demand, written inside the sentence
+#: that names the term. Read aloud, it lands in the middle of that sentence
+#: ("only the random seed The integer that initialises the generator..."), and
+#: its own full stops cut the sentence in two.
 def _is_hidden(attrs: list[tuple[str, str | None]]) -> bool:
     """Whether an element is hidden from readers, by markup rather than CSS."""
     for name, value in attrs:
         if name == "hidden":
             return True
         if name == "aria-hidden" and (value or "").strip().lower() == "true":
+            return True
+        if name == "role" and (value or "").strip().lower() == "tooltip":
             return True
     return False
 

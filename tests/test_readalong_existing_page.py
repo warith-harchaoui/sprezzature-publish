@@ -382,6 +382,21 @@ class TestWhatIsNotRead:
         assert "Kept." in spoken
         assert "Dropped." not in spoken
 
+    def test_a_tooltip_definition_is_not_read_inside_its_sentence(self):
+        """A glossary card opened on demand stays out of the sentence that
+        names the term, and its full stops do not cut that sentence."""
+        markup = (
+            '<p>Only the <span class="tip" tabindex="0" aria-describedby="t1">seed'
+            '<span role="tooltip" id="t1">The integer that starts the generator. '
+            "It fixes the weights.</span></span> changes. Then we test.</p>"
+        )
+        spoken = " ".join(block.visible for block in _readalong.page_blocks(markup))
+        assert "Only the seed changes." in spoken
+        assert "integer" not in spoken
+        built = inject(markup)
+        assert built.count('class="ra-s"') == 2
+        assert '<span role="tooltip" id="t1">The integer that starts the generator. ' in built
+
     def test_aria_hidden_false_is_read_normally(self):
         """``aria-hidden="false"`` is not ``aria-hidden``."""
         markup = '<p aria-hidden="false">Kept.</p>'

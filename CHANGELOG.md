@@ -6,6 +6,10 @@ versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Narration and read-along leave out `role="tooltip"` elements, as they already left out `aria-hidden` ones. A glossary card written inside the sentence that names its term was read aloud in the middle of that sentence ("only the random seed The integer that initialises the generator…"), and its own full stops cut the sentence, so the page carried more markers than the narration had cues.
+
 ## [1.8.0] — 2026-11-27
 
 ### Added
