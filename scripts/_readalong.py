@@ -488,6 +488,32 @@ def strip_player(html_text: str) -> tuple[str, int]:
     return html_text, markers
 
 
+_BEFORE_PUNCT = re.compile(r"\s+([,.)\]])")
+_OPENING = re.compile(r"<([a-zA-Z][\w-]*)\b([^>]*)>")
+_ATTR = re.compile(r"""([\w:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?""")
+
+
+def _without_hidden(fragment: str) -> str:
+    """A fragment with every element :func:`_is_hidden` would skip taken out.
+
+    The narration never reads them, so a comparison that keeps them reports
+    every glossary card as a sentence the voice left out.
+    """
+    out, at = [], 0
+    for opening in _OPENING.finditer(fragment):
+        if opening.start() < at:
+            continue
+        attrs = [
+            (m.group(1).lower(), next((v for v in m.group(2, 3, 4) if v is not None), None))
+            for m in _ATTR.finditer(opening.group(2))
+        ]
+        if _is_hidden(attrs):
+            out.append(fragment[at : opening.start()])
+            at = _balanced_element(fragment, opening.start(), opening.group(1))
+    out.append(fragment[at:])
+    return "".join(out)
+
+
 def disagreements(
     html_text: str, cues: Sequence[VttCue], *, tolerate: Sequence[str] = ()
 ) -> list[str]:
@@ -543,7 +569,7 @@ def disagreements(
             (
                 has_id.group(1) if has_id else "?",
                 float(has_start.group(1)) if has_start else None,
-                _visible_text(body[marker.end() : closing]),
+                _visible_text(_without_hidden(body[marker.end() : closing])),
             )
         )
 
@@ -557,6 +583,10 @@ def disagreements(
         if abs(start - cue.start_seconds) > 0.0005:
             out.append(f"{name}: data-start {start:.3f} against {cue.start_seconds:.3f}")
         spoken = " ".join(cue.text.split())
+        # Where a hidden element was taken out, the walker leaves a space
+        # behind it ("seed , the number"): the voice does not hear it, and
+        # the page never had it. Compared without that space on both sides.
+        said, spoken = _BEFORE_PUNCT.sub(r"\1", said), _BEFORE_PUNCT.sub(r"\1", spoken)
         if said != spoken:
             # Say *where* they part, not how each begins: two sentences that
             # differ at their thirtieth word look identical in a report that

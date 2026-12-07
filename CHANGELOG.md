@@ -9,6 +9,7 @@ versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - Narration and read-along leave out `role="tooltip"` elements, as they already left out `aria-hidden` ones. A glossary card written inside the sentence that names its term was read aloud in the middle of that sentence ("only the random seed The integer that initialises the generator…"), and its own full stops cut the sentence, so the page carried more markers than the narration had cues.
+- The check of a delivered page (`disagreements`) skips the same hidden elements, so a narrated page with glossary cards no longer reports its correct sentences as misaligned. The space the walker leaves where a card was taken out ("seed , the number") is ignored on both sides.
 
 ## [1.8.0] — 2026-11-27
 

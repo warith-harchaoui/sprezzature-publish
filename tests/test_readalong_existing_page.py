@@ -397,6 +397,18 @@ class TestWhatIsNotRead:
         assert built.count('class="ra-s"') == 2
         assert '<span role="tooltip" id="t1">The integer that starts the generator. ' in built
 
+    def test_a_shipped_page_with_a_tooltip_agrees_with_its_cues(self):
+        """The check of a delivered page skips what the voice skipped, and the
+        space the walker leaves where the card was ("seed , the") is no
+        disagreement either."""
+        page = (
+            '<p><span class="ra-s" id="ra-1" data-start="0.000">Only the '
+            '<span class="tip">seed<span role="tooltip" id="t1">The integer. '
+            "It fixes the weights.</span></span>, the number, changes.</span></p>"
+        )
+        cues = [_readalong.VttCue(1, "Only the seed , the number, changes.", 0.0, 2.0)]
+        assert _readalong.disagreements(page, cues) == []
+
     def test_aria_hidden_false_is_read_normally(self):
         """``aria-hidden="false"`` is not ``aria-hidden``."""
         markup = '<p aria-hidden="false">Kept.</p>'
