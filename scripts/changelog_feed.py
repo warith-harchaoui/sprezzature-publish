@@ -63,6 +63,7 @@ Author
 
 from __future__ import annotations
 
+import datetime
 import re
 import sys
 from dataclasses import dataclass
@@ -179,6 +180,15 @@ _HEADING_RE = re.compile(
 #: nothing genuinely carry no title -- ``## [1.0.0] - 2026-07-29`` and the
 #: like -- and are meant to fall through.
 _TITLE_RE = re.compile(r"(?:\)|\d{4}-\d{2}-\d{2}|^)\s*:\s*(.+)$")
+
+def _is_date(text: str) -> bool:
+    """True for an ISO date that exists on the calendar."""
+    try:
+        datetime.date.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
+
 
 #: Any subsequent ``## `` line ends the current entry's body.
 _NEXT_HEADING_RE = re.compile(r"^##\s")
@@ -399,12 +409,16 @@ def parse_changelog(path: Path, package: str) -> list[ChangelogEntry]:
             m.group("bracket") or m.group("vprefix") or m.group("plain") or m.group("bare") or ""
         ).strip()
         rest = m.group("rest") or ""
-        dates = _DATE_RE.findall(rest)
+        title_m = _TITLE_RE.search(rest)
+        # Dates are read before the title only, and only real ones: a title
+        # mentioning "deprecated on 2024-01-15" dated its release 2024, and
+        # "2026-13-45" became the feed's newest entry.
+        dated_part = rest[: title_m.start(1)] if title_m else rest
+        dates = [d for d in _DATE_RE.findall(dated_part) if _is_date(d)]
         if not dates:
             continue  # No stable date on the heading line — skip (Unreleased, year-only, ...).
         date_iso = dates[-1]  # A "through" range: the later date is the release date.
 
-        title_m = _TITLE_RE.search(rest)
         # Cleaned like a body line: a heading title is Markdown too, and
         # `## [1.4.0] — …: `sprezzature[all]` could not install` put the
         # backticks straight into the Atom title. The body path was fixed
