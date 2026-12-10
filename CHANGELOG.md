@@ -10,6 +10,23 @@ versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Narration and read-along leave out `role="tooltip"` elements, as they already left out `aria-hidden` ones. A glossary card written inside the sentence that names its term was read aloud in the middle of that sentence ("only the random seed The integer that initialises the generator…"), and its own full stops cut the sentence, so the page carried more markers than the narration had cues.
 - The check of a delivered page (`disagreements`) skips the same hidden elements, so a narrated page with glossary cards no longer reports its correct sentences as misaligned. The space the walker leaves where a card was taken out ("seed , the number") is ignored on both sides.
+- **A folder of Markdown as people leave it builds a correct site** (`md_to_html`). A Latin-1 file is reported and skipped rather than stopping the build; a symlink to a file elsewhere builds; front matter behind a byte-order mark or CRLF line ends stays off the page; a `# comment` in a code fence is no longer the title; the meta description is plain words, cut at a word; an Arabic or Hebrew page carries `dir="rtl"`; `[guide](guide.md)` points at `guide.html`; `.venv/` and `node_modules/` under the source tree are not walked. Front matter `title:` and `description:` now win.
+- **The indexes hold to their specifications** (`site_indexes`, `changelog_feed`). A control character no longer makes the XML unreadable; the sitemap uses the default namespace (no `ns0:`); URLs are percent-encoded (RFC 3986); the Atom `<id>` is the feed's own URL and no longer changes every day (RFC 4287 §4.2.6); the feed names an author; `lastmod` is the day a page changed, not the day of the build; a Markdown source built to an HTML page is listed once, as the page. An HTML description is read with a parser, so `L'équipe` is no longer cut at its apostrophe.
+- **`--fix` keeps what it cannot derive** (`audit`, `findable`, `faq`). A page that is not UTF-8 is never rewritten; a written `robots.txt` keeps its rules and only gains a missing `Sitemap:` line; the repaired sitemap is the one the audit expects (no `noindex` page, no fragment, every page of an emitted site); only icon and manifest links come from a `head.html`; a folk GEO tag is removed whatever its attribute order.
+- **The head is read as a browser reads it.** An inline SVG's `<title>` no longer joins the page title; `rel="alternate icon"` counts as a favicon; a page that omits the optional `<head>` tag is not reported as headless, and `--fix` places its lines before `<body>`.
+- **Untrusted input cannot stall the API or crash a command.** YAML is read without aliases (a 355-byte alias bomb held `/v1/cta` for eight seconds); a `ctas.yaml` written as a list gives a message; a CTA given as a bare URL is kept; `/v1/lint` with `name: ".."` answers; `/v1/findable` skips include fragments as the command does.
+- **Generated links are safe.** A FAQ answer link keeps a label holding `]` and a URL holding `)`, and drops any scheme other than `http`, `https`, `mailto` and `tel`.
+- `/v1/render` takes the command line's defaults: KaTeX from the CDN (it loaded `katex.min.css` relative to the saved page, so no formula rendered) and the page language detected, not `en`. It accepts `katex_base`.
+- `changelog_feed` dates a release by the date before its title, and only by a date that exists.
+- `sprezzature-publish-icons` enlarges a small logo to fill the large icons, refuses a theme colour that is not hexadecimal (it was written into `head.html` as given), and treats a missing source as a usage error.
+- `sprezzature-publish-meta` fetches through the audit's fetch: declared charset, User-Agent, 5 MB cap, and a message for an HTTP error.
+- `readalong` refuses an `--out` that would overwrite its input, and a page that is not UTF-8; `sprezzature-publish-mcp` reports a non-numeric `SPREZZATURE_PUBLISH_PORT` as a usage error.
+- `scripts/_vtt.py` carries sprezzature-audio's fix of 2026-12-10: a cue's text can no longer end the cue or open markup. The read-along reader spells out the character references the writer now uses.
+- Generated pages set their colour scheme before the first paint, and the theme button's accessible name contains its visible label (WCAG 2.5.3).
+
+### Added
+
+- `SITE017`: a relative `canonical`, `og:image` or `og:url`. `--fix --og-image card.png` resolves the value against `--base-url`.
 
 ## [1.8.0] — 2026-11-27
 
