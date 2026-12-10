@@ -390,9 +390,10 @@ class FaqRequest(SiteRequest):
     top: int = Field(default=8, ge=1, le=20, description="Items in the section.")
     lang: str = Field(default="", description="en or fr; detected when empty.")
     llm: bool = Field(
-        default=False,
-        description="Draft answers with the local model. Off by default over "
-        "HTTP: the extractive answer is deterministic and costs nothing.",
+        default=True,
+        description="Draft answers with the local model, as the command line "
+        "does. When the model cannot answer, the site's own sentences are "
+        "used; false extracts them directly.",
     )
     audit: bool = Field(default=False, description="Audit the existing FAQs instead.")
 

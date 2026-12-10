@@ -50,7 +50,7 @@ def test_cta_with_declared_ctas_names_the_money_pages():
 
 
 def test_faq_answers_from_the_pages_and_ends_on_the_cta():
-    body = CLIENT.post("/v1/faq", json={"pages": PAGES, "ctas": CTAS}).json()
+    body = CLIENT.post("/v1/faq", json={"pages": PAGES, "ctas": CTAS, "llm": False}).json()
     cost = next(i for i in body["items"] if i["question"] == "How much does Acme cost?")
     assert "BSD-3" in cost["answer"]
     assert cost["next_step"] == "[Book a demo](https://calendly.com/acme/demo)"
@@ -105,3 +105,13 @@ def test_the_render_route_takes_the_command_line_defaults():
         "/v1/render", json={"markdown": french, "katex_base": "/static/katex"}
     ).json()["html"]
     assert 'href="/static/katex/katex.min.css"' in own
+
+
+def test_faq_drafts_with_the_model_by_default_as_the_command_line_does():
+    """``llm`` was false over HTTP and true on the command line (2026-12-10)."""
+    import faq
+
+    from sprezzature_publish.api import FaqRequest
+
+    option = next(p for p in faq.cli.params if p.name == "llm")
+    assert FaqRequest.model_fields["llm"].default is option.default is True

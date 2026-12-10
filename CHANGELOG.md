@@ -6,6 +6,14 @@ versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- `POST /v1/faq` drafts answers with the local model by default, as
+  `sprezzature-publish-faq` does; `llm` was false over HTTP and true on the
+  command line. When the model cannot answer, the site's own sentences are
+  used, as before. Raw HTML written in a Markdown page still passes through to
+  the built page, as CommonMark specifies: the site builder trusts its author.
+
 ### Fixed
 
 - Narration and read-along leave out `role="tooltip"` elements, as they already left out `aria-hidden` ones. A glossary card written inside the sentence that names its term was read aloud in the middle of that sentence ("only the random seed The integer that initialises the generator…"), and its own full stops cut the sentence, so the page carried more markers than the narration had cues.
