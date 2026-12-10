@@ -89,8 +89,15 @@ class RenderRequest(BaseModel):
     markdown: str = Field(description="The document's contents.")
     title: str = Field(default="", description="Page title; derived when empty.")
     site_name: str = Field(default="", description="Shown in the page chrome.")
-    lang: str = Field(default="en", description="BCP-47 base tag for the page.")
+    lang: str = Field(
+        default="auto",
+        description="BCP-47 tag for the page; auto detects it, as the command line does.",
+    )
     description: str = Field(default="", description="Meta description for the rendered page.")
+    katex_base: str = Field(
+        default="",
+        description="Base URL of the KaTeX assets; empty means the CDN the command line uses.",
+    )
 
 
 class AuditRequest(BaseModel):
@@ -276,7 +283,7 @@ def render(request: RenderRequest) -> dict:
             detail="rendering needs the markdown package, a base dependency, so this "
             "install is broken: pip install --force-reinstall sprezzature-publish",
         )
-    from sprezzature_publish_scripts.md_to_html import convert_one
+    from sprezzature_publish_scripts.md_to_html import KATEX_CDN_BASE, convert_one
 
     with tempfile.TemporaryDirectory() as scratch:
         root_dir = Path(scratch)
@@ -291,7 +298,10 @@ def render(request: RenderRequest) -> dict:
             site_name=request.site_name,
             lang=request.lang,
             description=request.description,
-            katex_base="",
+            # An empty base made the page load "katex.min.css" relative to
+            # wherever it was saved, so every formula stayed raw TeX; the
+            # command line has always defaulted to the CDN.
+            katex_base=(request.katex_base or KATEX_CDN_BASE).rstrip("/") + "/",
         )
         # `Conversion` reports its own outcome — `ok` plus a message — rather
         # than raising, because the command line converts a folder and wants

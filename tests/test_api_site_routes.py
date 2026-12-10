@@ -87,3 +87,21 @@ def test_every_new_route_has_a_written_summary_and_an_operation_id():
         post = schema[path]["post"]
         assert post["operationId"] == op
         assert len(post["summary"].split()) >= 6, post["summary"]
+
+
+def test_the_render_route_takes_the_command_line_defaults():
+    """
+    /v1/render loaded KaTeX from "katex.min.css" relative to the saved page,
+    so no formula ever rendered, and tagged every page lang="en". The command
+    line defaults to the CDN and to detection; the route does the same now.
+    """
+    from sprezzature_publish_scripts.md_to_html import KATEX_CDN_BASE
+
+    french = "# Bonjour\n\nCeci est une page écrite en français, et elle le dit à qui la lit.\n"
+    page = CLIENT.post("/v1/render", json={"markdown": french}).json()["html"]
+    assert f'href="{KATEX_CDN_BASE}katex.min.css"' in page
+    assert '<html lang="fr"' in page
+    own = CLIENT.post(
+        "/v1/render", json={"markdown": french, "katex_base": "/static/katex"}
+    ).json()["html"]
+    assert 'href="/static/katex/katex.min.css"' in own
