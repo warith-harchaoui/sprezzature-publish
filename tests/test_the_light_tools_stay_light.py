@@ -32,7 +32,11 @@ SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
 #: they are themselves click and the standard library.
 LIGHT = {
     "lint_markdown": {"_click"},
-    "site_indexes": {"_click"},
+    # _mdtext reads titles and summaries; PyYAML only inside load_yaml, which
+    # the indexes call for front matter, so it is listed here and held to the
+    # same promise below.
+    "_mdtext": set(),
+    "site_indexes": {"_click", "_mdtext"},
     "audit_site": {"_click", "site_indexes"},
 }
 
