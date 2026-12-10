@@ -66,6 +66,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import shutil
 import sys
 from pathlib import Path as _PathHelper
@@ -143,12 +144,13 @@ def parse_hex(s: str) -> tuple[int, int, int]:
         When the string is not a valid hex color. A usage error, so
         the command exits 2 with the message rather than a traceback.
     """
+    given = s
     s = s.lstrip("#").strip()
     if len(s) == 3:
         # Expand shorthand: ``f00`` → ``ff0000``.
         s = "".join(c * 2 for c in s)
-    if len(s) != 6:
-        raise click.BadParameter(f"Bad hex color: {s!r}")
+    if len(s) != 6 or not re.fullmatch(r"[0-9a-fA-F]{6}", s):
+        raise click.BadParameter(f"Bad hex color: {given!r}")
     return int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16)
 
 
@@ -204,11 +206,22 @@ def resize_square(im: Image.Image, size: int) -> Image.Image:
     Image.Image
         New RGBA image of side ``size``.
     """
-    src = im.copy()
-    src.thumbnail((size, size), Image.Resampling.LANCZOS)
+    src = _fit(im, size)
     canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     canvas.paste(src, ((size - src.width) // 2, (size - src.height) // 2), src)
     return canvas
+
+
+def _fit(im: Image.Image, size: int) -> Image.Image:
+    """
+    ``im`` scaled so its longer edge is ``size``, up as well as down.
+
+    ``thumbnail`` only shrinks: a 32-pixel logo stayed 32 pixels in the
+    middle of the 512 canvas, and the installed app showed a speck.
+    """
+    scale = size / max(im.width, im.height)
+    target = (max(1, round(im.width * scale)), max(1, round(im.height * scale)))
+    return im.resize(target, Image.Resampling.LANCZOS)
 
 
 def flatten_on(bg: tuple[int, int, int], im: Image.Image) -> Image.Image:
@@ -268,8 +281,7 @@ def make_maskable(im: Image.Image, bg: tuple[int, int, int]) -> Image.Image:
     """
     canvas = Image.new("RGB", (MASKABLE_SIZE, MASKABLE_SIZE), bg)
     inner: int = int(MASKABLE_SIZE * MASKABLE_SAFE)
-    fit = im.copy()
-    fit.thumbnail((inner, inner), Image.Resampling.LANCZOS)
+    fit = _fit(im, inner)
     pad: tuple[int, int] = (
         (MASKABLE_SIZE - fit.width) // 2,
         (MASKABLE_SIZE - fit.height) // 2,
@@ -445,6 +457,15 @@ def _run(args: SimpleNamespace) -> int:
     bg: tuple[int, int, int] = parse_hex(args.bg)
     theme_light: str = args.theme_light or args.bg
     theme_dark: str = args.theme_dark
+    # Both land in an attribute of head.html and in the manifest: a value
+    # that is not a colour was written there as given, markup included.
+    parse_hex(theme_light)
+    if theme_dark:
+        parse_hex(theme_dark)
+    if not args.source.is_file():
+        raise click.BadParameter(f"no such file: {args.source}", param_hint="SOURCE")
+    if args.raster is not None and not args.raster.is_file():
+        raise click.BadParameter(f"no such file: {args.raster}", param_hint="--raster")
     args.out.mkdir(parents=True, exist_ok=True)
 
     source_im, is_svg = open_source(args.source)

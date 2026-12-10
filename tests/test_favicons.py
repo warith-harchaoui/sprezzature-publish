@@ -51,9 +51,11 @@ class TestParseHex:
             fv.parse_hex("#1234")
 
     def test_non_hex_raises(self):
-        with pytest.raises(ValueError):
-            # Underlying ``int(..., 16)`` raises ValueError. Either way
-            # it must not silently return a wrong colour.
+        import click
+
+        with pytest.raises(click.BadParameter):
+            # A usage error since 2026-12-10, like the other bad values, and
+            # never a wrong colour returned in silence.
             fv.parse_hex("#zzzzzz")
 
 
