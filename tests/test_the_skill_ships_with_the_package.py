@@ -22,6 +22,8 @@ import importlib
 import re
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PACKAGE_DIR = next(REPO_ROOT.glob("sprezzature_*/_skill.py")).parent
 PACKAGE = PACKAGE_DIR.name
@@ -80,7 +82,9 @@ def test_the_library_names_the_skill_folder() -> None:
     assert "skill_path" in package.__all__
 
 
-def test_install_copies_it_and_then_reports_it_in_step(tmp_path: Path, capsys) -> None:
+def test_install_copies_it_and_then_reports_it_in_step(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     assert skill.run(do_install=True, agent="claude", show_path=False, home=tmp_path) == 0
     installed = tmp_path / ".claude" / "skills" / BRICK
     assert (installed / "SKILL.md").read_bytes() == (
