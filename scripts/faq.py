@@ -747,18 +747,54 @@ def cta_for(stage: str, plan: CtaPlan | None) -> CtaSpec | None:
     return None
 
 
+#: Schemes a link in a generated answer may use. ``javascript:`` from a
+#: ctas.yaml or an API payload went straight into ``href``.
+_SAFE_SCHEMES: tuple[str, ...] = ("http:", "https:", "mailto:", "tel:")
+
+
+def _safe_href(url: str) -> bool:
+    """True for a relative URL or one whose scheme is in :data:`_SAFE_SCHEMES`."""
+    compact = re.sub(r"[\x00-\x20]", "", url).lower()
+    scheme = re.match(r"^[a-z][a-z0-9+.-]*:", compact)
+    return scheme is None or compact.startswith(_SAFE_SCHEMES)
+
+
+def md_link(label: str, url: str) -> str:
+    """
+    A Markdown link that reads back as the same label and URL.
+
+    The label's brackets are escaped and the URL's parentheses and spaces
+    percent-encoded: "Book a call [free]" stayed raw Markdown on the page and
+    in the JSON-LD, and ``…/Price_(disambiguation)`` lost its last character.
+    A URL with an unsafe scheme gives the label alone.
+    """
+    if not _safe_href(url):
+        return label
+    text = re.sub(r"([\\\[\]])", r"\\\1", label)
+    href = url.strip().replace(" ", "%20").replace("(", "%28").replace(")", "%29")
+    return f"[{text}]({href})"
+
+
+#: A link as :func:`md_link` writes it.
+_MD_LINK = re.compile(r"\[((?:\\.|[^\]\\])+)\]\(([^)\s]+)\)")
+
+
+def _unescape_label(label: str) -> str:
+    return re.sub(r"\\(.)", r"\1", label)
+
+
 def next_step(stage: str, plan: CtaPlan | None, sources: list[Source], lang: str) -> str:
     """Markdown for what follows the answer: the CTA, or the deeper page."""
     spec = cta_for(stage, plan)
     if spec is not None:
         if spec.is_command:
             return f"`{spec.url}`"
-        return f"[{spec.label}]({spec.url})"
+        return md_link(spec.label, spec.url)
     if sources:
         page = sources[0].page
         href = "/" + re.sub(r"\.(md|markdown)$", ".html", page)
         label = sources[0].heading or ("Read more" if lang != "fr" else "En savoir plus")
-        return f"[{label}]({href})"
+        return md_link(label, href)
     return ""
 
 
@@ -940,7 +976,7 @@ def _full_answer(item: Answer) -> str:
 
 def _md_to_text(markdown: str) -> str:
     """``[label](url)`` → ``label``, `` `code` `` → ``code``, for the JSON-LD."""
-    text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", markdown)
+    text = _MD_LINK.sub(lambda m: _unescape_label(m.group(1)), markdown)
     return re.sub(r"`([^`]+)`", r"\1", text)
 
 
@@ -993,11 +1029,15 @@ def render_faq_markdown(build: FaqBuild) -> str:
 
 def _md_inline_to_html(markdown: str) -> str:
     out = html.escape(markdown, quote=False)
-    out = re.sub(
-        r"\[([^\]]+)\]\(([^)]+)\)",
-        lambda m: f'<a href="{html.escape(html.unescape(m.group(2)))}">{m.group(1)}</a>',
-        out,
-    )
+
+    def _link(m: re.Match[str]) -> str:
+        href = html.unescape(m.group(2))
+        label = _unescape_label(m.group(1))
+        if not _safe_href(href):
+            return label
+        return f'<a href="{html.escape(href)}">{label}</a>'
+
+    out = _MD_LINK.sub(_link, out)
     return re.sub(r"`([^`]+)`", r"<code>\1</code>", out)
 
 
