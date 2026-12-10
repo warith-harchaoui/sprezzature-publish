@@ -1209,7 +1209,12 @@ def fix_faq(pages: list[PageContent], root: Path) -> list[str]:
             continue
         if not any(f.rule == "FAQ003" for f in audit_faq([page])):
             continue
-        source = page.source
+        # The page's text as read for the audit has its undecodable bytes
+        # replaced; writing that back destroys them. Re-read strictly.
+        try:
+            source = (root / page.path).read_bytes().decode("utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
         replaced = False
 
         def swap(m: re.Match[str]) -> str:

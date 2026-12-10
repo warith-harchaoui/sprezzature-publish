@@ -160,11 +160,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _click import run_command, sprezzature_command  # noqa: E402
 from site_indexes import (  # noqa: E402
     WEB_OUTPUT_DIRS,
+    _file_date,
     _format_url,
-    _today_iso,
     discover_pages,
     render_robots,
     render_sitemap,
+    served_pages,
 )
 
 # ── Severity levels ────────────────────────────────────────────────────────
@@ -508,6 +509,29 @@ def is_fragment(path: Path) -> bool:
     return not _DOCUMENT_RE.search(head)
 
 
+def sitemap_pages(root: Path, skip: Callable[[str], bool] | None = None) -> list[Path]:
+    """
+    The pages a sitemap of ``root`` should list, relative to it.
+
+    One answer for the audit and for ``--fix``. They disagreed: the audit
+    left out noindexed pages and include fragments, and ``--fix`` wrote a
+    sitemap with both, which the next audit then read as a sitemap listing a
+    page it should not. When ``root`` is itself an emitted site (it holds an
+    ``index.html``), every page under it is walked, not only the folders on
+    the project allowlist: a ``blog/`` beside ``index.html`` never reached
+    the sitemap, and nothing said so.
+    """
+    found = set(discover_pages(root))
+    if (root / "index.html").is_file():
+        found.update(p.relative_to(root) for p in gather_pages(root))
+    return [
+        p
+        for p in served_pages(sorted(found))
+        if (p.suffix != ".html" or not (is_fragment(root / p) or is_noindex(root / p)))
+        and not (skip and skip(p.as_posix()))
+    ]
+
+
 def is_noindex(path: Path) -> bool:
     """True for a page whose robots meta asks not to be indexed."""
     try:
@@ -600,12 +624,7 @@ def audit_indexes(
         listed = _sitemap_locs(sitemap.read_text(encoding="utf-8", errors="replace"))
         # A noindexed page is left out of the sitemap on purpose, and a
         # fragment is not a page: neither is "missing".
-        expected = {
-            _format_url(base_url, p)
-            for p in discover_pages(root)
-            if (p.suffix != ".html" or not (is_fragment(root / p) or is_noindex(root / p)))
-            and not (skip and skip(p.as_posix()))
-        }
+        expected = {_format_url(base_url, p) for p in sitemap_pages(root, skip)}
         missing = sorted(expected - listed)
         stale = sorted(u for u in listed - expected if _file_for_url(root, base_url, u) is None)
         if missing:
@@ -1125,7 +1144,10 @@ def audit(
         would: list[Path] = []
         if fix or dry_run:
             for page in pages:
-                text = page.read_text(encoding="utf-8", errors="replace")
+                maybe = read_for_fix(page)
+                if maybe is None:
+                    continue
+                text = maybe
                 facts = scan_page(text)
                 try:
                     rel = page.relative_to(root)
@@ -1201,6 +1223,24 @@ def audit(
     return 1 if any(f.severity == ERROR for f in findings) else 0
 
 
+def read_for_fix(path: Path) -> str | None:
+    """
+    A page's text when it can be written back unchanged, else ``None``.
+
+    Strict UTF-8. The audit reads with ``errors="replace"``, which is right
+    for reporting and wrong for repairing: written back, a Latin-1 "Café
+    crème" became "Caf\ufffd cr\ufffdme" on disk, and the letters could not be
+    recovered. A page that is not UTF-8 is left as it is, and said so.
+    """
+    try:
+        return path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError:
+        click.echo(f"  {path}: not UTF-8, left unchanged (re-save it as UTF-8 to repair it)", err=True)
+        return None
+    except OSError:
+        return None
+
+
 def _fix_indexes(root: Path, base_url: str, *, dry_run: bool) -> list[Path]:
     """Regenerate robots.txt and sitemap.xml through :mod:`site_indexes`.
 
@@ -1210,16 +1250,28 @@ def _fix_indexes(root: Path, base_url: str, *, dry_run: bool) -> list[Path]:
     """
     changed: list[Path] = []
     sitemap_url = _format_url(base_url, Path("sitemap.xml"))
-    wanted = {
-        root / "robots.txt": render_robots(base_url, sitemap_url),
-        root / "sitemap.xml": render_sitemap(
-            base_url, [(p, _today_iso()) for p in discover_pages(root)]
-        ),
-    }
+    robots = root / "robots.txt"
+    if robots.is_file():
+        # A robots.txt somebody wrote holds rules no tool can derive: the
+        # whole file used to be replaced, and every Disallow went with it.
+        # Only the missing Sitemap line is added.
+        current_robots = read_for_fix(robots)
+        if current_robots is None or "sitemap:" in current_robots.lower():
+            robots_body = None
+        else:
+            robots_body = current_robots.rstrip("\n") + f"\n\nSitemap: {sitemap_url}\n"
+    else:
+        robots_body = render_robots(base_url, sitemap_url)
+    wanted: dict[Path, str] = {}
+    if robots_body is not None:
+        wanted[robots] = robots_body
+    wanted[root / "sitemap.xml"] = render_sitemap(
+        base_url, [(p, _file_date(root / p)) for p in sitemap_pages(root)]
+    )
     for path, body in wanted.items():
         current = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
-        # The sitemap carries today's date, so compare the URLs it lists
-        # rather than the bytes: a same-day rerun must not rewrite the file.
+        # Compare the URLs a sitemap lists rather than its bytes: a rerun
+        # after a page was merely touched must not rewrite the file.
         same = current == body or (
             path.name == "sitemap.xml"
             and current is not None

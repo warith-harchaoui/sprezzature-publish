@@ -506,7 +506,10 @@ def fix_site(root: Path, *, base_url: str, lang: str) -> list[str]:
     html_pages = au.gather_pages(root)
     base = au.site_root(root, html_pages) if html_pages else root
     for path in html_pages:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        maybe = au.read_for_fix(path)
+        if maybe is None:
+            continue
+        text = maybe
         facts = au.scan_page(text)
         try:
             rel = path.relative_to(base)
