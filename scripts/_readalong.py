@@ -271,7 +271,11 @@ def parse_vtt(text: str) -> list[VttCue]:
         cues.append(
             VttCue(
                 index=int(identifier.strip()),
-                text=" ".join(" ".join(payload).split()),
+                # WebVTT escapes "<" and "&" when they are text (the shared
+                # writer does since 2026-12-10), so the words are read with
+                # their character references spelled out, as a player shows
+                # them: "release.sh &lt;version>" is "release.sh <version>".
+                text=html.unescape(" ".join(" ".join(payload).split())),
                 start_seconds=_timestamp_seconds(start),
                 end_seconds=_timestamp_seconds(end.split()[0]),
             )

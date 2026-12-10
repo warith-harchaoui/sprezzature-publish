@@ -52,6 +52,93 @@ VOICE_RE = re.compile(r"^<v\s+([^>]+)>\s*")
 #: How a voice tag is written back out.
 VOICE_CUE = "<v {name}>{text}"
 
+#: The markup WebVTT defines inside a cue: class, italic, bold, underline,
+#: voice, language and ruby spans, and the inline karaoke timestamps. Anything
+#: else that starts with ``<`` is text, and has to be written ``&lt;``.
+TAG_RE = re.compile(
+    r"</?(?:c|i|b|u|v|lang|ruby|rt)(?:[.\s][^<>\n]*)?>|<\d[\d:.]*>"
+)
+
+#: An ``&`` that already opens a character reference is left alone, so
+#: writing a document this module read does not escape it twice.
+_ENTITY_RE = re.compile(r"&(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#[xX][0-9A-Fa-f]+);")
+
+#: The named references WebVTT knows, which SubRip does not: a SubRip writer
+#: has to spell them out as the characters they stand for.
+_ENTITIES = {
+    "&amp;": "&", "&lt;": "<", "&gt;": ">",
+    "&nbsp;": "\u00a0", "&lrm;": "\u200e", "&rlm;": "\u200f",
+}
+
+
+def plain(text: str) -> str:
+    """The words a viewer sees: markup removed, character references spelled out.
+
+    Counting characters for a reading speed, or words for an error rate, on
+    the raw payload counts ``<i>`` and ``<c.yellow>`` as if somebody had to
+    read them. They are not on screen, so they are not counted.
+    """
+    out = TAG_RE.sub("", text)
+    for entity, char in _ENTITIES.items():
+        out = out.replace(entity, char)
+    return out
+
+
+def _payload(text: str, *, vtt: bool) -> str:
+    """Make cue text safe to put between a timing line and the blank line.
+
+    Three things in a payload break the document around it rather than the
+    cue itself. A blank line ends the cue, so whatever follows it was dropped
+    by every reader, this module's included. ``-->`` is forbidden in a WebVTT
+    payload, and a reader that meets it takes the line for a new timing. A
+    bare ``<`` or ``&`` opens markup that is not there. Transcripts and model
+    translations produce all three, and nothing upstream promises otherwise.
+    """
+    lines = [line.rstrip() for line in text.strip().splitlines() if line.strip()]
+    lines = [line.replace("-->", "\u2192") for line in lines]
+    if vtt:
+        lines = [_escape(line) for line in lines]
+    else:
+        lines = [_spell_entities(line) for line in lines]
+    return "\n".join(lines)
+
+
+def _escape(line: str) -> str:
+    """Escape ``&`` and ``<`` that are text, keep the ones that are markup."""
+    out: list[str] = []
+    cursor = 0
+    for tag in TAG_RE.finditer(line):
+        out.append(_escape_text(line[cursor:tag.start()]))
+        out.append(tag.group(0))
+        cursor = tag.end()
+    out.append(_escape_text(line[cursor:]))
+    return "".join(out)
+
+
+def _escape_text(chunk: str) -> str:
+    parts: list[str] = []
+    cursor = 0
+    for entity in _ENTITY_RE.finditer(chunk):
+        parts.append(chunk[cursor:entity.start()].replace("&", "&amp;").replace("<", "&lt;"))
+        parts.append(entity.group(0))
+        cursor = entity.end()
+    parts.append(chunk[cursor:].replace("&", "&amp;").replace("<", "&lt;"))
+    return "".join(parts)
+
+
+def _spell_entities(line: str) -> str:
+    for entity, char in _ENTITIES.items():
+        line = line.replace(entity, char)
+    return line
+
+
+def _one_line(value: object, *, forbidden: str = "") -> str:
+    """An identifier or a voice name: one line, no ``-->``, none of `forbidden`."""
+    text = " ".join(str(value).split()).replace("-->", "\u2192")
+    for char in forbidden:
+        text = text.replace(char, "")
+    return text.strip()
+
 
 @dataclass(frozen=True)
 class Cue:
@@ -128,7 +215,7 @@ def _seconds(hours: str | None, minutes: str, secs: str, millis: str) -> float:
     return int(hours or 0) * 3600 + int(minutes) * 60 + int(secs) + int(millis) / 1000
 
 
-def parse(text: str) -> list[Cue]:
+def parse(text: str, *, ordered: bool = True) -> list[Cue]:
     """
     Read a WebVTT or SubRip document into cues.
 
@@ -141,6 +228,11 @@ def parse(text: str) -> list[Cue]:
 
     Newlines inside a cue are preserved. Callers that want a single line call
     :meth:`Cue.collapsed`.
+
+    Cues come back sorted by time unless ``ordered=False``. Every caller that
+    merges or renders wants the sort; the auditor does not, because a track
+    whose cues are out of order is a defect it has to see, and a sorted copy
+    hides it.
     """
     cues: list[Cue] = []
     lines = text.splitlines()
@@ -184,7 +276,8 @@ def parse(text: str) -> list[Cue]:
         ))
         index = cursor + 1
 
-    cues.sort(key=lambda cue: (cue.start, cue.end))
+    if ordered:
+        cues.sort(key=lambda cue: (cue.start, cue.end))
     return cues
 
 
@@ -209,18 +302,17 @@ def write_vtt(cues: list[Cue], *, voices: bool = True) -> str:
     """
     out: list[str] = ["WEBVTT", ""]
     for cue in cues:
-        text = cue.text.strip()
+        text = _payload(cue.text, vtt=True)
         if not text:
             continue
-        if cue.identifier:
-            out.append(str(cue.identifier))
+        identifier = _one_line(cue.identifier) if cue.identifier else ""
+        if identifier:
+            out.append(identifier)
         out.append(
             f"{format_timestamp(cue.start)} --> {format_timestamp(cue.end)}"
         )
-        out.append(
-            VOICE_CUE.format(name=cue.speaker, text=text)
-            if voices and cue.speaker else text
-        )
+        name = _one_line(cue.speaker, forbidden="<>&") if cue.speaker else ""
+        out.append(VOICE_CUE.format(name=name, text=text) if voices and name else text)
         out.append("")
     return "\n".join(out)
 
@@ -235,7 +327,7 @@ def write_srt(cues: list[Cue]) -> str:
     out: list[str] = []
     number = 1
     for cue in cues:
-        text = cue.text.strip()
+        text = _payload(cue.text, vtt=False)
         if not text:
             continue
         out.append(str(number))
@@ -243,7 +335,8 @@ def write_srt(cues: list[Cue]) -> str:
             f"{format_timestamp(cue.start, srt=True)} --> "
             f"{format_timestamp(cue.end, srt=True)}"
         )
-        out.append(f"{cue.speaker}: {text}" if cue.speaker else text)
+        speaker = _one_line(cue.speaker) if cue.speaker else ""
+        out.append(f"{speaker}: {text}" if speaker else text)
         out.append("")
         number += 1
     return "\n".join(out)
