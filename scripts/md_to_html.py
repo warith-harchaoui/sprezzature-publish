@@ -77,7 +77,15 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
   <title>{title}</title>
+  <script>
+    // Before the first paint: the theme switch below is a module, deferred,
+    // and a reader in dark mode saw a white page flash first.
+    (function(){{ var m='auto'; try {{ m=localStorage.getItem('sprezzature-md-color-scheme')||'auto'; }} catch(e) {{}}
+      if (m!=='light' && m!=='dark') m = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-color-scheme', m); }})();
+  </script>
   <meta name="description" content="{description}">
 
   <!-- PROTOTYPE: Tailwind Play CDN. For production, swap to Tailwind CLI / Vite. -->

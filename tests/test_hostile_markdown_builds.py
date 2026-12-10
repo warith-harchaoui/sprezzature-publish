@@ -184,3 +184,15 @@ def test_setext_and_closing_hashes_are_titles() -> None:
     assert markdown_title("Title\n=====\n\nBody\n") == "Title"
     assert markdown_title("# Closed #\n") == "Closed"
     assert markdown_title("    # indented code\n") == ""
+
+
+def test_a_dark_mode_reader_sees_no_white_flash(tmp_path: Path) -> None:
+    """The scheme is set by a blocking script in the head, before the first paint."""
+    src = tmp_path / "p.md"
+    src.write_text("# T\n", "utf-8")
+    out = tmp_path / "site"
+    _build(src, out)
+    page = (out / "p.html").read_text("utf-8")
+    head = page[: page.index("</head>")]
+    assert '<meta name="color-scheme" content="light dark">' in head
+    assert "prefers-color-scheme: dark" in head.split("tailwindcss")[0]
