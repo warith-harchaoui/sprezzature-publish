@@ -59,3 +59,34 @@ def test_a_folk_tag_is_removed_whatever_its_attribute_order() -> None:
     fixed = au.apply_fix(page, facts, [], "")
     assert "ai-content" not in fixed and "ai-overview-priority" not in fixed
     assert au.scan_page(fixed).folk_tags == []
+
+
+def test_a_relative_share_url_is_reported() -> None:
+    facts = au.scan_page(
+        '<!doctype html><html lang="en"><head><title>T</title>'
+        '<link rel="canonical" href="/about"><meta property="og:image" content="img/card.png">'
+        "</head></html>"
+    )
+    found = [f for f in au.audit_page("p.html", facts, have_base_url=True) if f.rule == "SITE017"]
+    assert len(found) == 2
+
+
+def test_a_relative_og_image_flag_is_resolved_against_the_origin() -> None:
+    facts = au.scan_page("<!doctype html><html><head><title>T</title></head></html>")
+    lines = au.plan_insertions(
+        facts,
+        root=Path("."),
+        page_rel=Path("index.html"),
+        base_url="https://ex.com",
+        theme_color="",
+        og_image="card.png",
+    )
+    assert any('content="https://ex.com/card.png"' in ln for ln in lines)
+
+
+def test_a_page_without_a_head_tag_still_has_a_head() -> None:
+    page = "<!doctype html><html lang=en><title>X</title><body><p>Hi</p></body></html>"
+    facts = au.scan_page(page)
+    assert "SITE000" not in {f.rule for f in au.audit_page("p.html", facts, have_base_url=True)}
+    fixed = au.apply_fix(page, facts, ['<meta name="x" content="y">'], "")
+    assert fixed.index('<meta name="x"') < fixed.index("<body")

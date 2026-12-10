@@ -41,6 +41,7 @@ picture, see `seo-essentials.md`. For what to put in each tag, see
 | `SITE014` | `apple-touch-icon` | [Apple: Configuring Web Applications](https://developer.apple.com/library/archive/documentation/AppleApplications/Reference/SafariWebContent/ConfiguringWebApplications/ConfiguringWebApplications.html). Apple documents two fallbacks and one inversion: the root is searched for `apple-touch-icon.png` when no link names one, and **manifest icons take precedence only when no `apple-touch-icon` is declared in the head**. So the severity drops to a note when the page carries a manifest: that is a supported choice, not an omission. |
 | `SITE015` | `rel="manifest"` | [W3C Web Application Manifest](https://www.w3.org/TR/appmanifest/) |
 | `SITE016` | folk GEO tags | **Deliberately no spec — that is the finding.** `ai-content`, `ai-overview-priority`, `geo-ranking`, `ai-index`, `llm-content` appear in blog posts and in no specification. Google's own [AI features and your website](https://developers.google.com/search/docs/appearance/ai-features) names no such tag. `--fix` removes them. |
+| `SITE017` | absolute `canonical`, `og:image`, `og:url` | [ogp.me § basic metadata](https://ogp.me/#metadata) types `og:image` and `og:url` as URLs a scraper fetches without knowing the page's address; [Google: consolidate duplicate URLs](https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls) asks for absolute canonicals. `--fix --og-image card.png` resolves the value against `--base-url`. |
 
 ## Per-site rules
 

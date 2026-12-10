@@ -330,7 +330,10 @@ def audit_page(where: str, facts: PageFacts, *, have_base_url: bool) -> list[Fin
     def add(rule: str, sev: str, msg: str, remedy: str = "") -> None:
         out.append(Finding(where, 0, rule, sev, msg, remedy))
 
-    if not facts.has_head:
+    # <head> is optional in HTML: a page whose head content stands without
+    # the tag has a head all the same. Only a page with no head content at
+    # all is reported.
+    if not facts.has_head and not (facts.title or facts.names or facts.links):
         add("SITE000", ERROR, "No <head> element — nothing here is findable.")
         return out
 
@@ -458,6 +461,24 @@ def audit_page(where: str, facts: PageFacts, *, have_base_url: bool) -> list[Fin
             )
     if "manifest" not in facts.links:
         add("SITE015", WARNING, "No web app manifest link — the site cannot be installed.")
+
+    # ── URLs that must be absolute ────────────────────────────────────
+    # ogp.me types og:image and og:url as URLs a scraper fetches without the
+    # page's address; a relative one resolves against nothing. Google asks
+    # for absolute canonicals too. These read as present and were never
+    # reported.
+    for label, value in (
+        ('<link rel="canonical">', facts.links.get("canonical", "")),
+        ("og:image", facts.properties.get("og:image", "")),
+        ("og:url", facts.properties.get("og:url", "")),
+    ):
+        if value.strip() and not re.match(r"^https?://", value.strip(), re.I):
+            add(
+                "SITE017",
+                WARNING,
+                f"{label} is relative ({value.strip()}); crawlers and share "
+                "previews need an absolute https:// URL.",
+            )
 
     # ── Tags that look like GEO and are not ───────────────────────────
     for name, line in facts.folk_tags:
@@ -827,6 +848,10 @@ def plan_insertions(
     if theme_color and "theme-color" not in facts.names:
         add.append(f'<meta name="theme-color" content="{_esc(theme_color)}">')
 
+    # --og-image card.png is resolved against the origin, as a share card
+    # needs: it was written as given, a relative URL no scraper can fetch.
+    if og_image and base_url and not re.match(r"^[a-z][a-z0-9+.-]*:", og_image, re.I):
+        og_image = urllib.parse.urljoin(base_url.rstrip("/") + "/", og_image)
     image = facts.properties.get("og:image", "") or og_image
     if og_image and "og:image" not in facts.properties:
         add.append(f'<meta property="og:image" content="{_esc(og_image)}">')
@@ -888,6 +913,20 @@ def apply_fix(text: str, facts: PageFacts, insertions: list[str], lang: str) -> 
             indent = m.group("indent") + "  "
             block = "".join(f"{indent}{line}\n" for line in insertions)
             new = new[: m.start()] + block + new[m.start() :]
+        else:
+            # HTML lets a page leave out <head> and </head>. The lines then
+            # go where the head ends implicitly: before <body>, or after the
+            # <title> when there is no <body> tag either. Without this every
+            # planned line was dropped in silence.
+            anchor = re.search(r"<body\b", new, re.I)
+            if anchor is not None:
+                at = anchor.start()
+            else:
+                title_end = re.search(r"</title\s*>", new, re.I)
+                at = title_end.end() if title_end else -1
+            if at >= 0:
+                block = "".join(f"\n{line}" for line in insertions) + "\n"
+                new = new[:at] + block + new[at:]
     return new
 
 
