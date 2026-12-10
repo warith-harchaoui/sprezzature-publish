@@ -156,7 +156,10 @@ else:
         @click.option(
             "--port",
             type=int,
-            default=int(os.environ.get("SPREZZATURE_PUBLISH_PORT", "8000")),
+            # Left as text for click to convert: int() here ran before the
+            # command existed, and SPREZZATURE_PUBLISH_PORT=abc ended even
+            # --help in a ValueError traceback.
+            default=os.environ.get("SPREZZATURE_PUBLISH_PORT", "8000"),
             show_default=True,
             help="Port to bind.",
         )

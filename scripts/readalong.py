@@ -468,6 +468,26 @@ def _run(args: SimpleNamespace) -> int:
         print(f"readalong: {problem}", file=sys.stderr)
         return 2
 
+    # The input is never modified in place, as build() and strip() promise:
+    # with --out pointing at the page's own folder, it was.
+    if args.out_dir is not None and not args.check:
+        written = args.page.name if args.strip else f"{args.page.stem}.html"
+        if (args.out_dir / written).resolve() == args.page.resolve():
+            print(
+                f"readalong: --out {args.out_dir} would overwrite {args.page}; "
+                "write the result to another folder",
+                file=sys.stderr,
+            )
+            return 2
+    try:
+        args.page.read_bytes().decode("utf-8")
+    except UnicodeDecodeError as exc:
+        print(
+            f"readalong: {args.page} is not UTF-8 (byte {exc.start}); re-save it as UTF-8",
+            file=sys.stderr,
+        )
+        return 2
+
     if args.strip:
         before = args.page.read_text(encoding="utf-8")
         destination = strip(args.page, args.out_dir)
