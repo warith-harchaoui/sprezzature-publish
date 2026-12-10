@@ -73,7 +73,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import click  # noqa: E402
 from _click import run_command, sprezzature_command  # noqa: E402
-from site_indexes import _today_iso, render_atom, render_rss  # noqa: E402
+from site_indexes import render_atom, render_rss  # noqa: E402
 
 # ── Package registry ─────────────────────────────────────────────────────
 
@@ -586,8 +586,10 @@ def _run(args: SimpleNamespace) -> int:
     )
 
     if not args.rss_only:
-        today = _today_iso()
-        feed_id = f"tag:{re.sub(r'^https?://', '', base_url)},{today}:changelog-feed"
+        # The feed's own URL, which never changes. The tag: URI used here
+        # carried the build date, so every rebuild announced a new feed
+        # (RFC 4287, 4.2.6: an id is permanent).
+        feed_id = base_url.rstrip("/") + "/feed.atom"
         atom_body = render_atom(
             base_url,
             feed_id=feed_id,

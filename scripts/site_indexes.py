@@ -94,10 +94,11 @@ from email.utils import format_datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import quote, urljoin
 
 import click  # noqa: E402
 from _click import run_command, sprezzature_command  # noqa: E402
+from _mdtext import html_head, markdown_summary, markdown_title, read_source  # noqa: E402
 
 # ── Module-level configuration ────────────────────────────────────────────────
 
@@ -228,7 +229,7 @@ SITEMAP_MAX_URLS: int = 50_000
 
 def _today_iso() -> str:
     """Return today's date as ISO-8601 (YYYY-MM-DD) in UTC."""
-    return datetime.date.today().isoformat()
+    return datetime.datetime.now(datetime.timezone.utc).date().isoformat()
 
 
 def _format_url(base_url: str, rel_path: Path) -> str:
@@ -257,7 +258,29 @@ def _format_url(base_url: str, rel_path: Path) -> str:
         posix = ""
     if not base_url.endswith("/"):
         base_url = base_url + "/"
-    return urljoin(base_url, posix)
+    # Percent-encoded, as RFC 3986 and the sitemap protocol require: a file
+    # named "été 2026.md" gave a <loc> with a raw space, which is no URL, and
+    # an llms.txt link Markdown cut at the space. ``%`` stays as it is, so a
+    # path already encoded is not encoded twice; ``:`` is encoded, so
+    # "a:b.html" is not read as a URL with the scheme "a".
+    return urljoin(base_url, quote(posix, safe="/%!$&*+,;=~@"))
+
+
+#: Suffixes read as HTML pages rather than Markdown sources.
+HTML_SUFFIXES: frozenset[str] = frozenset({".html", ".htm", ".php"})
+
+
+def _read_text(path: Path) -> str:
+    """
+    A page's text for the indexes, never a reason to stop writing them.
+
+    UTF-8 with its BOM and CRLF handled; a file in another encoding is read
+    with the undecodable bytes dropped, as before.
+    """
+    try:
+        return read_source(path)
+    except UnicodeDecodeError:
+        return path.read_text(encoding="utf-8", errors="ignore")
 
 
 def _read_title(path: Path) -> str:
@@ -276,20 +299,15 @@ def _read_title(path: Path) -> str:
     str
         Title string.
     """
-    text: str = path.read_text(encoding="utf-8", errors="ignore")
-    if path.suffix.lower() in {".html", ".htm"}:
-        m = re.search(r"<title>([^<]+)</title>", text, re.I)
-        if m:
-            return m.group(1).strip()
-        m = re.search(r"<h1[^>]*>([^<]+)</h1>", text, re.I)
-        if m:
-            return re.sub(r"\s+", " ", m.group(1)).strip()
+    text = _read_text(path)
+    if path.suffix.lower() in HTML_SUFFIXES:
+        title, h1, _desc = html_head(text)
+        if title or h1:
+            return title or h1
     else:
-        # Markdown: first ATX-style heading.
-        for line in text.splitlines():
-            line = line.strip()
-            if line.startswith("# "):
-                return line[2:].strip()
+        found = markdown_title(text)
+        if found:
+            return found
     return path.stem.replace("-", " ").replace("_", " ").title()
 
 
@@ -300,33 +318,39 @@ def _read_description(path: Path) -> str:
     Returns an empty string when no description is found. Used for
     llms.txt entries.
     """
-    text: str = path.read_text(encoding="utf-8", errors="ignore")
-    if path.suffix.lower() in {".html", ".htm"}:
-        m = re.search(
-            r'<meta[^>]+name=["\']description["\'][^>]+content=["\']([^"\']+)["\']',
-            text,
-            re.I,
-        )
-        if m:
-            return m.group(1).strip()
-        m = re.search(
-            r'<meta[^>]+name=["\']description["\'][^>]+content=["\']([^"\']+)["\']', text, re.I
-        )
-        if m:
-            return m.group(1).strip()
-        return ""
-    # Markdown: first blockquote or first paragraph after the title.
-    in_post_title: bool = False
-    for line in text.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        if line.startswith("# "):
-            in_post_title = True
-            continue
-        if in_post_title:
-            return line.lstrip("> ").strip()
-    return ""
+    text = _read_text(path)
+    if path.suffix.lower() in HTML_SUFFIXES:
+        return html_head(text)[2]
+    return markdown_summary(text)
+
+
+#: Characters XML 1.0 forbids anywhere in a document. ElementTree writes them
+#: as they come, so a stray U+0001 in a title made the whole feed unreadable
+#: to every reader that parses it, which is all of them.
+_XML_FORBIDDEN: re.Pattern[str] = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
+
+
+def _xml(root: ET.Element) -> str:
+    """
+    Serialise ``root`` as a standalone XML document, well-formed whatever its text.
+
+    The sitemap and the feed are built with bare tag names and an ``xmlns``
+    attribute on the root, so the namespace is written as the default one.
+    Qualified names came out as ``<ns0:urlset>`` in a sitemap, depending on
+    whether an Atom feed had been rendered first in the same process, since
+    ``ET.register_namespace`` is global.
+    """
+    body = ET.tostring(root, encoding="unicode", xml_declaration=False)
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' + _XML_FORBIDDEN.sub("", body) + "\n"
+
+
+def _file_date(path: Path) -> str:
+    """The day ``path`` last changed, ISO-8601, UTC; today when it cannot be read."""
+    try:
+        stamp = path.stat().st_mtime
+    except OSError:
+        return _today_iso()
+    return datetime.datetime.fromtimestamp(stamp, tz=datetime.timezone.utc).date().isoformat()
 
 
 # ── Page discovery ────────────────────────────────────────────────────────
@@ -377,6 +401,33 @@ def discover_pages(root: Path) -> list[Path]:
     return sorted(found)
 
 
+def served_pages(pages: list[Path]) -> list[Path]:
+    """
+    The pages a visitor reaches: a Markdown source gives way to the page built from it.
+
+    When ``docs/guide.md`` was rendered to ``site/guide.html`` (or to
+    ``docs/guide.html`` beside it), the sitemap and ``llms.txt`` listed both,
+    and the ``.md`` URL is a raw source the server may not even publish. The
+    built page wins; a source with no build is kept, since then it is what
+    the site serves.
+    """
+    built: set[str] = set()
+    for rel in pages:
+        if rel.suffix.lower() not in HTML_SUFFIXES:
+            continue
+        built.add(rel.with_suffix("").as_posix())
+        if len(rel.parts) > 1 and rel.parts[0] in WEB_OUTPUT_DIRS:
+            built.add(Path(*rel.parts[1:]).with_suffix("").as_posix())
+
+    def _has_build(rel: Path) -> bool:
+        keys = {rel.with_suffix("").as_posix()}
+        if len(rel.parts) > 1 and rel.parts[0] == "docs":
+            keys.add(Path(*rel.parts[1:]).with_suffix("").as_posix())
+        return bool(keys & built)
+
+    return [p for p in pages if p.suffix.lower() != ".md" or not _has_build(p)]
+
+
 # ── robots.txt ────────────────────────────────────────────────────────────
 
 
@@ -420,19 +471,17 @@ def render_sitemap(base_url: str, pages: Iterable[tuple[Path, str]]) -> str:
         XML document body.
     """
     SITEMAP_NS = "http://www.sitemaps.org/schemas/sitemap/0.9"
-    urlset = ET.Element(f"{{{SITEMAP_NS}}}urlset")
+    urlset = ET.Element("urlset", {"xmlns": SITEMAP_NS})
     count: int = 0
     for rel, lastmod in pages:
         if count >= SITEMAP_MAX_URLS:
             break
-        url = ET.SubElement(urlset, f"{{{SITEMAP_NS}}}url")
-        ET.SubElement(url, f"{{{SITEMAP_NS}}}loc").text = _format_url(base_url, rel)
+        url = ET.SubElement(urlset, "url")
+        ET.SubElement(url, "loc").text = _format_url(base_url, rel)
         if lastmod:
-            ET.SubElement(url, f"{{{SITEMAP_NS}}}lastmod").text = lastmod
+            ET.SubElement(url, "lastmod").text = lastmod
         count += 1
-    # ``ET.tostring`` with ``xml_declaration=True`` emits the canonical
-    # ``<?xml version="1.0" encoding="UTF-8"?>`` prologue.
-    return ET.tostring(urlset, encoding="unicode", xml_declaration=True).rstrip() + "\n"
+    return _xml(urlset)
 
 
 # ── llms.txt ──────────────────────────────────────────────────────────────
@@ -655,6 +704,7 @@ def render_atom(
     audio_entries: dict[str, AudioEntry] | None = None,
     entry_ids: dict[str, str] | None = None,
     entry_links: dict[str, str] | None = None,
+    author: str = "",
 ) -> str:
     """
     Render an Atom 1.0 feed per RFC 4287.
@@ -689,6 +739,10 @@ def render_atom(
         overrides it too, its ``<id>``). Lets entries point off-site
         (e.g. a package's CHANGELOG.md on GitHub) rather than at a
         page under ``base_url``.
+    author : str, optional
+        The feed's ``<author><name>``. RFC 4287 requires an author on the
+        feed or on every entry; without one the W3C validator rejects the
+        feed. Defaults to ``feed_title``.
 
     Returns
     -------
@@ -696,47 +750,48 @@ def render_atom(
         Atom XML document body.
     """
     ATOM_NS = "http://www.w3.org/2005/Atom"
-    ET.register_namespace("", ATOM_NS)
-    feed = ET.Element(f"{{{ATOM_NS}}}feed")
-    ET.SubElement(feed, f"{{{ATOM_NS}}}title").text = feed_title
-    ET.SubElement(feed, f"{{{ATOM_NS}}}id").text = feed_id
+    feed = ET.Element("feed", {"xmlns": ATOM_NS})
+    ET.SubElement(feed, "title").text = feed_title
+    ET.SubElement(feed, "id").text = feed_id
+    feed_author = ET.SubElement(feed, "author")
+    ET.SubElement(feed_author, "name").text = author or feed_title
 
-    link_self = ET.SubElement(feed, f"{{{ATOM_NS}}}link")
+    link_self = ET.SubElement(feed, "link")
     link_self.set("rel", "self")
     link_self.set("href", _format_url(base_url, Path("feed.atom")))
-    link_html = ET.SubElement(feed, f"{{{ATOM_NS}}}link")
+    link_html = ET.SubElement(feed, "link")
     link_html.set("rel", "alternate")
     link_html.set("type", "text/html")
     link_html.set("href", base_url)
 
     # The feed-level ``<updated>`` mirrors the newest entry.
     feed_updated: str = posts[0][2] if posts else _today_iso() + "T00:00:00Z"
-    ET.SubElement(feed, f"{{{ATOM_NS}}}updated").text = feed_updated
+    ET.SubElement(feed, "updated").text = feed_updated
 
     for rel, title, updated, summary in posts:
-        entry = ET.SubElement(feed, f"{{{ATOM_NS}}}entry")
-        ET.SubElement(entry, f"{{{ATOM_NS}}}title").text = title
+        entry = ET.SubElement(feed, "entry")
+        ET.SubElement(entry, "title").text = title
         key: str = rel.as_posix()
         post_url: str = (entry_links or {}).get(key) or _format_url(base_url, rel)
-        ET.SubElement(entry, f"{{{ATOM_NS}}}id").text = (entry_ids or {}).get(key) or post_url
-        link = ET.SubElement(entry, f"{{{ATOM_NS}}}link")
+        ET.SubElement(entry, "id").text = (entry_ids or {}).get(key) or post_url
+        link = ET.SubElement(entry, "link")
         link.set("rel", "alternate")
         link.set("type", "text/html")
         link.set("href", post_url)
-        ET.SubElement(entry, f"{{{ATOM_NS}}}updated").text = updated
+        ET.SubElement(entry, "updated").text = updated
         if summary:
-            ET.SubElement(entry, f"{{{ATOM_NS}}}summary").text = summary
+            ET.SubElement(entry, "summary").text = summary
         # Optional audio enclosure for podcast-app consumption.
         audio = (audio_entries or {}).get(rel.with_suffix("").as_posix())
         if audio is not None:
-            audio_link = ET.SubElement(entry, f"{{{ATOM_NS}}}link")
+            audio_link = ET.SubElement(entry, "link")
             audio_link.set("rel", "enclosure")
             audio_link.set("type", audio.mime_type)
             audio_link.set("href", _format_url(base_url, Path(audio.path)))
             if audio.length_bytes > 0:
                 audio_link.set("length", str(audio.length_bytes))
 
-    return ET.tostring(feed, encoding="unicode", xml_declaration=True).rstrip() + "\n"
+    return _xml(feed)
 
 
 # ── RSS 2.0 feed (alternative output) ─────────────────────────────────────
@@ -832,7 +887,7 @@ def render_rss(
                 },
             )
 
-    return ET.tostring(rss, encoding="unicode", xml_declaration=True).rstrip() + "\n"
+    return _xml(rss)
 
 
 # ── humans.txt ────────────────────────────────────────────────────────────
@@ -1119,9 +1174,14 @@ def _run(args: SimpleNamespace) -> int:
     print(f"→ Wrote {out_dir / 'robots.txt'}")
 
     # 2. sitemap.xml
-    pages: list[Path] = discover_pages(root)
-    today: str = _today_iso()
-    sitemap_pages: list[tuple[Path, str]] = [(p, today) for p in pages]
+    # Every source, for llms-full.txt; the pages a visitor reaches, for the
+    # sitemap and llms.txt.
+    sources: list[Path] = discover_pages(root)
+    pages: list[Path] = served_pages(sources)
+    # The day each page last changed, not the day of the build: a lastmod
+    # that moves on every run for every page tells a crawler nothing, and
+    # Google says it ignores the field on a site where it is never accurate.
+    sitemap_pages: list[tuple[Path, str]] = [(p, _file_date(root / p)) for p in pages]
     (out_dir / "sitemap.xml").write_text(
         render_sitemap(base_url, sitemap_pages),
         encoding="utf-8",
@@ -1161,7 +1221,7 @@ def _run(args: SimpleNamespace) -> int:
             return (money, 2, rel.as_posix())
 
         md_pages: list[Path] = sorted(
-            (p for p in pages if p.suffix.lower() == ".md"), key=_priority
+            (p for p in sources if p.suffix.lower() == ".md"), key=_priority
         )
         docs: list[tuple[str, str, str]] = []
         for page in md_pages:
@@ -1218,7 +1278,10 @@ def _run(args: SimpleNamespace) -> int:
                 )
                 feed_path = out_dir / "rss.xml"
             else:
-                feed_id = f"tag:{re.sub(r'^https?://', '', base_url)},{today}:feed"
+                # The feed's own URL: an Atom id must never change (RFC 4287,
+                # 4.2.6), and the tag: URI used here carried the build date,
+                # so every rebuild announced a new feed to every reader.
+                feed_id = _format_url(base_url, Path("feed.atom"))
                 body = render_atom(
                     base_url,
                     feed_id=feed_id,
