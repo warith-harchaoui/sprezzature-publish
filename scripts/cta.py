@@ -79,6 +79,7 @@ import click
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _click import run_command, sprezzature_command  # noqa: E402
 from _content import Actionable, PageContent, decode_href, read_site  # noqa: E402
+from _mdtext import load_yaml  # noqa: E402
 from audit_site import ERROR, WARNING, Finding, render_json  # noqa: E402
 
 # ── Stages, and the destinations that name them ────────────────────────────
@@ -562,20 +563,34 @@ def load_ctas(path: Path) -> CtaPlan:
         The declared plan. Stage is filled from the destination when the
         file leaves it out.
     """
-    text = path.read_text(encoding="utf-8")
-    if path.suffix.lower() == ".json":
-        data = json.loads(text)
-    else:
-        import yaml
-
-        data = yaml.safe_load(text) or {}
-    return plan_from_dict(data)
+    try:
+        text = path.read_text(encoding="utf-8")
+        if path.suffix.lower() == ".json":
+            data = json.loads(text)
+        else:
+            data = load_yaml(text) or {}
+        return plan_from_dict(data)
+    except Exception as exc:  # noqa: BLE001 - every way a plan file can be wrong
+        # A ctas.yaml written as a list, or with a YAML typo, ended in an
+        # AttributeError traceback in cta, faq and findable alike.
+        raise click.ClickException(f"{path}: not a usable calls-to-action plan ({exc})") from exc
 
 
 def plan_from_dict(data: dict[str, Any]) -> CtaPlan:
-    """Build a :class:`CtaPlan` from the parsed file or an API payload."""
+    """Build a :class:`CtaPlan` from the parsed file or an API payload.
+
+    Raises :class:`ValueError` when ``data`` is not a mapping. A CTA given as
+    a bare string is read as its URL: ``primary: https://…`` was dropped in
+    silence, and the "no CTAs declared" note with it.
+    """
+    if not isinstance(data, dict):
+        raise ValueError(
+            f"expected a mapping with primary / secondary keys, got {type(data).__name__}"
+        )
 
     def spec(raw: Any, primary: bool) -> CtaSpec | None:
+        if isinstance(raw, str) and raw.strip():
+            raw = {"url": raw}
         if not isinstance(raw, dict) or not raw.get("url"):
             return None
         url = str(raw["url"]).strip()
@@ -593,7 +608,10 @@ def plan_from_dict(data: dict[str, Any]) -> CtaPlan:
         )
 
     ctas = [s for s in [spec(data.get("primary"), True)] if s]
-    for raw in data.get("secondary") or []:
+    secondary = data.get("secondary") or []
+    if isinstance(secondary, (str, dict)):
+        secondary = [secondary]
+    for raw in secondary:
         s = spec(raw, False)
         if s:
             ctas.append(s)

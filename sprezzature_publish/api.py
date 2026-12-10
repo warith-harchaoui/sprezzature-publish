@@ -178,7 +178,12 @@ def lint(request: LintRequest) -> dict:
     from sprezzature_publish_scripts.lint_markdown import lint_file
 
     with tempfile.TemporaryDirectory() as scratch:
-        document = Path(scratch) / Path(request.name).name
+        # The file name only, and a real one: "" and ".." named the scratch
+        # directory itself, and writing to it answered 500.
+        name = Path(request.name).name
+        if name in {"", ".", ".."}:
+            name = "document.md"
+        document = Path(scratch) / name
         document.write_text(request.markdown, encoding="utf-8")
         findings, _notes = lint_file(
             document,
@@ -408,7 +413,15 @@ def _read_pages(pages: list[SitePage]) -> list:
 def _plan(raw: dict | None) -> Any:
     from sprezzature_publish_scripts.cta import plan_from_dict
 
-    return plan_from_dict(raw) if raw else None
+    if not raw:
+        return None
+    try:
+        plan = plan_from_dict(raw)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"ctas: {exc}") from exc
+    # A plan that declares no CTA is no plan: the response then says so,
+    # as it does when ctas is left out.
+    return plan if plan.ctas else None
 
 
 def _findings(findings: list) -> list[dict]:
@@ -536,13 +549,15 @@ def findable_route(request: FindableRequest) -> dict:
     sitemap.xml, llms.txt) are only checked by the command on a folder,
     since a list of pages has no folder to look in.
     """
-    from sprezzature_publish_scripts.audit_site import audit_page, scan_page
+    from sprezzature_publish_scripts.audit_site import _DOCUMENT_RE, audit_page, scan_page
     from sprezzature_publish_scripts.findable import findable
 
     pages = _read_pages(request.pages)
     heads = []
     for page in pages:
-        if page.fmt == "html":
+        # An include fragment (a nav partial) is not a page: the command
+        # skips it through is_fragment, and so does the route now.
+        if page.fmt == "html" and _DOCUMENT_RE.search(page.source[:8192]):
             heads += [
                 f
                 for f in audit_page(

@@ -48,11 +48,15 @@ from __future__ import annotations
 import html
 import json
 import re
+import sys
 import urllib.parse
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _mdtext import load_yaml  # noqa: E402
 
 # ── What is read, and what is not ──────────────────────────────────────────
 
@@ -940,9 +944,8 @@ def read_text(text: str, path: str, fmt: str | None = None) -> PageContent | Non
         if fmt == "json":
             obj = json.loads(text)
         else:
-            import yaml
-
-            obj = yaml.safe_load(text)
+            # Pages arrive from the HTTP API too: no aliases, see load_yaml.
+            obj = load_yaml(text)
     except Exception:  # noqa: BLE001 - any parse failure means "not data we can read"
         return None
     page = read_data(obj, path, fmt)

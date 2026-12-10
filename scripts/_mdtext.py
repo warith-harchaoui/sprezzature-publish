@@ -66,6 +66,30 @@ def read_source(path: Path) -> str:
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
+def load_yaml(text: str) -> Any:
+    """
+    ``yaml.safe_load`` without aliases.
+
+    ``safe_load`` refuses to build objects, not to expand references: a
+    355-byte page of nested ``*alias`` lists posted to ``/v1/cta`` held the
+    server for eight seconds, and every added level multiplied that by ten.
+    Content, front matter and ``ctas.yaml`` never need an alias, so one is a
+    parse error here, like any other malformed YAML.
+    """
+    import yaml
+
+    class _NoAliasLoader(yaml.SafeLoader):
+        def compose_node(self, parent: Any, index: Any) -> Any:
+            if self.check_event(yaml.AliasEvent):
+                event = self.peek_event()
+                raise yaml.composer.ComposerError(
+                    None, None, "YAML aliases are not accepted", event.start_mark
+                )
+            return super().compose_node(parent, index)
+
+    return yaml.load(text, Loader=_NoAliasLoader)  # noqa: S506 - a SafeLoader subclass
+
+
 def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
     """
     Split a Markdown text into its front matter and its body.
@@ -80,9 +104,7 @@ def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
         return {}, text
     body = text[m.end() :]
     try:
-        import yaml
-
-        meta = yaml.safe_load(m.group("yaml"))
+        meta = load_yaml(m.group("yaml"))
     except Exception:  # noqa: BLE001 - any YAML error means "no usable metadata"
         return {}, body
     return (meta if isinstance(meta, dict) else {}), body
