@@ -948,6 +948,10 @@ def site_root(target: Path, pages: list[Path]) -> Path:
     return parent
 
 
+#: The most of a response body a fetch reads, in bytes.
+FETCH_MAX_BYTES: int = 5_000_000
+
+
 def fetch(url: str) -> tuple[int, str]:
     """GET a URL. Returns ``(status, body)``; status 0 means the fetch failed.
 
@@ -964,7 +968,13 @@ def fetch(url: str) -> tuple[int, str]:
         req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
         with urllib.request.urlopen(req, timeout=FETCH_TIMEOUT) as resp:  # noqa: S310
             charset = resp.headers.get_content_charset() or "utf-8"
-            return resp.status, resp.read().decode(charset, errors="replace")
+            # Capped: a page is never this large, and an endless body (a
+            # stream, a misconfigured server) would otherwise be read whole.
+            raw = resp.read(FETCH_MAX_BYTES)
+            try:
+                return resp.status, raw.decode(charset, errors="replace")
+            except LookupError:  # a charset Python does not know
+                return resp.status, raw.decode("utf-8", errors="replace")
     except urllib.error.HTTPError as exc:
         return exc.code, ""
     except (urllib.error.URLError, OSError, ValueError, http.client.InvalidURL):

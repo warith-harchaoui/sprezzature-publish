@@ -81,7 +81,6 @@ import sys
 from pathlib import Path as _PathHelper
 
 sys.path.insert(0, str(_PathHelper(__file__).resolve().parent))
-import urllib.request
 from pathlib import Path
 
 import click
@@ -236,11 +235,25 @@ def fetch_url(url: str) -> str:
     Returns
     -------
     str
-        Decoded response body. Bytes that fail to decode as UTF-8 are
-        replaced with ``"?"`` (``errors="ignore"`` in ``decode``).
+        Decoded response body, in the charset the server declares.
+
+    Raises
+    ------
+    click.ClickException
+        When the page cannot be fetched or answers with an error status.
+
+    The fetch is :func:`audit_site.fetch`: a User-Agent, a timeout, a size
+    cap and the declared charset. This one decoded every page as UTF-8 and
+    dropped what did not fit ("Café crème" came back "Caf crme"), read the
+    body whole, and ended a 404 in a traceback.
     """
-    with urllib.request.urlopen(url, timeout=15) as resp:
-        return resp.read().decode("utf-8", errors="ignore")
+    from audit_site import fetch
+
+    status, body = fetch(url)
+    if status != 200:
+        reason = f"HTTP {status}" if status else "unreachable"
+        raise click.ClickException(f"could not fetch {url} ({reason})")
+    return body
 
 
 def extract_text(html: str, limit: int = PAGE_TEXT_LIMIT) -> str:
@@ -440,7 +453,10 @@ def _cli(
         if re.match(r"^https?://", source, re.I):
             page_text = extract_text(fetch_url(source))
         else:
-            page_text = extract_text(Path(source).read_text(encoding="utf-8", errors="ignore"))
+            page = Path(source)
+            if not page.is_file():
+                raise click.BadParameter(f"no such file: {source}", param_hint="SOURCE")
+            page_text = extract_text(page.read_text(encoding="utf-8", errors="ignore"))
 
     # Language: explicit --lang wins. Otherwise ALWAYS detect from the
     # extracted page text via langdetect — no configured default; the
