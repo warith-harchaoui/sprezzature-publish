@@ -66,14 +66,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _narrate  # noqa: E402
 import _readalong  # noqa: E402
 from _lang import detect_text_language  # noqa: E402
-from _narrate import FRONTMATTER_RE  # noqa: E402
+from _mdtext import markdown_summary, markdown_title, read_source, split_frontmatter  # noqa: E402
 from lint_markdown import MERMAID_ADVICE, fenced_blocks, is_mermaid_fence  # noqa: E402
 
 #: Where KaTeX loads from unless ``--katex-base`` says otherwise.
 KATEX_CDN_BASE = "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/"
 
 PAGE_TEMPLATE = """<!DOCTYPE html>
-<html lang="{lang}" data-color-scheme="light">
+<html lang="{lang}" dir="{direction}" data-color-scheme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -147,7 +147,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
       <button id="theme-toggle" type="button"
               class="ml-auto inline-flex h-11 min-w-11 items-center justify-center rounded-full surface-2 px-3 text-[14px] font-medium
                      focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue focus-visible:ring-offset-2"
-              aria-label="Toggle color scheme">
+              aria-label="Colour scheme: Auto">
         <span id="theme-toggle-label">Auto</span>
       </button>
     </div>
@@ -164,13 +164,16 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     const mql=window.matchMedia('(prefers-color-scheme: dark)');
     function apply(m){{
       root.setAttribute('data-color-scheme', m==='auto' ? (mql.matches?'dark':'light') : m);
-      lbl.textContent = m[0].toUpperCase()+m.slice(1);
+      const name = m[0].toUpperCase()+m.slice(1);
+      lbl.textContent = name; btn.setAttribute('aria-label', 'Colour scheme: '+name);
     }}
-    function cur(){{ const s=localStorage.getItem(KEY); return MODES.includes(s)?s:'auto'; }}
+    // Storage throws in a private window or with site data blocked; the
+    // switch then works for the visit and forgets, rather than dying.
+    function cur(){{ let s=null; try {{ s=localStorage.getItem(KEY); }} catch(e) {{}} return MODES.includes(s)?s:(btn.dataset.mode||'auto'); }}
     apply(cur());
     btn.addEventListener('click', () => {{
       const n = MODES[(MODES.indexOf(cur())+1) % MODES.length];
-      localStorage.setItem(KEY, n); apply(n);
+      btn.dataset.mode = n; try {{ localStorage.setItem(KEY, n); }} catch(e) {{}} apply(n);
     }});
     mql.addEventListener('change', () => {{ if (cur()==='auto') apply('auto'); }});
   </script>
@@ -239,6 +242,68 @@ def _attach_readalong(
     return f"{player}\n{wrapped}", _readalong.head_markup()
 
 
+#: Languages written right to left (BCP-47 primary subtags). A page in one of
+#: them without ``dir="rtl"`` lays its punctuation, lists and table columns
+#: out backwards; ``lang`` alone does not set the direction.
+RTL_LANGUAGES: frozenset[str] = frozenset(
+    {
+        "ar",
+        "arc",
+        "ckb",
+        "dv",
+        "fa",
+        "he",
+        "iw",
+        "ks",
+        "ku-arab",
+        "pa-arab",
+        "ps",
+        "sd",
+        "ug",
+        "ur",
+        "yi",
+    }
+)
+
+
+def text_direction(lang: str) -> str:
+    """``"rtl"`` for a right-to-left language tag, ``"ltr"`` otherwise."""
+    tag = lang.strip().lower().replace("_", "-")
+    if tag in RTL_LANGUAGES or tag.split("-")[0] in RTL_LANGUAGES:
+        return "rtl"
+    return "ltr"
+
+
+#: An ``href`` the Markdown library wrote, captured in three parts.
+_HREF_RE: re.Pattern[str] = re.compile(r'(<a\b[^>]*?\shref=")([^"]*)(")', re.I)
+
+
+def _md_links_to_html(body_html: str) -> str:
+    """
+    Point relative links to Markdown sources at the pages built from them.
+
+    ``[the guide](guide.md#install)`` is right in the editor and in the
+    repository, and broken on the site this tool emits, where ``guide.md``
+    became ``guide.html``. Absolute URLs, ``mailto:`` and the like, and
+    in-page anchors are left alone.
+    """
+
+    def _fix(m: re.Match[str]) -> str:
+        href = m.group(2)
+        if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", href) or href.startswith(("//", "#")):
+            return m.group(0)
+        cut = len(re.match(r"[^?#]*", href).group(0))  # type: ignore[union-attr]
+        path, tail = href[:cut], href[cut:]
+        lower = path.lower()
+        for suffix in (".markdown", ".md"):
+            if lower.endswith(suffix):
+                path = path[: -len(suffix)] + ".html"
+                break
+        return f"{m.group(1)}{path}{tail}{m.group(3)}"
+
+    return _HREF_RE.sub(_fix, body_html)
+
+
 def convert_one(
     src: Path,
     out_dir: Path,
@@ -262,14 +327,25 @@ def convert_one(
             "`pip install --force-reinstall sprezzature-publish`",
         )
 
+    dst = out_dir / f"{src.stem}.html"
+    try:
+        source = read_source(src)
+    except UnicodeDecodeError as exc:
+        # One file saved in Latin-1 used to stop the whole build with a
+        # traceback, leaving every page after it unconverted.
+        return Conversion(
+            src, dst, False, f"not UTF-8, skipped (byte {exc.start}): re-save it as UTF-8"
+        )
+    except OSError as exc:
+        return Conversion(src, dst, False, f"unreadable: {exc.strerror or exc}")
     out_dir.mkdir(parents=True, exist_ok=True)
-    raw = src.read_text(encoding="utf-8")
     # Frontmatter is metadata for the tool that reads the file, not prose for
     # the reader. The Markdown library has no notion of it and renders it as
     # a paragraph, so a converted SKILL.md opened with "name:
     # sprezzature-publish description: >- Turn a folder of Markdown…" before
-    # its own title. The narration has always dropped it.
-    raw = FRONTMATTER_RE.sub("", raw, count=1)
+    # its own title. The narration has always dropped it. Its ``title:`` and
+    # ``description:`` are what the author wrote for the head, so they win.
+    _meta, raw = split_frontmatter(source)
     # Language: detect from the document rather than assuming English, matching
     # the rest of the project (sprezzature-accessibility / sprezzature-audio detect, never default
     # silently). ``--lang auto`` (the default) triggers detection per file.
@@ -279,15 +355,13 @@ def convert_one(
         extensions=["extra", "toc", "tables", "fenced_code", "sane_lists"],
         output_format="html5",
     )
-    body_html = md.convert(raw)
-    # Derive a title from the first H1 if the user didn't pass one.
+    body_html = _md_links_to_html(md.convert(raw))
+    # Title and description as plain words: a heading inside a code fence is
+    # not a heading, and a crawler should not read Markdown's asterisks.
     if title == "":
-        m = re.search(r"^#\s+(.+?)\s*$", raw, re.MULTILINE)
-        title = m.group(1).strip() if m else src.stem
+        title = markdown_title(source) or src.stem
     if description == "":
-        # First non-empty paragraph after the title.
-        body_lines = [ln for ln in raw.splitlines() if ln.strip() and not ln.startswith("#")]
-        description = (body_lines[0] if body_lines else "")[:160]
+        description = markdown_summary(source)
 
     readalong_head = ""
     if narration_dir is not None:
@@ -306,25 +380,44 @@ def convert_one(
 
     page = PAGE_TEMPLATE.format(
         lang=html.escape(lang),
+        direction=text_direction(lang),
         title=html.escape(title),
         description=html.escape(description),
         site_name=html.escape(site_name or title),
-        katex_base=katex_base,
+        katex_base=html.escape(katex_base),
         readalong_head=readalong_head,
         body=body_html,
     )
-    dst = out_dir / f"{src.stem}.html"
     dst.write_text(page, encoding="utf-8")
     mermaid = sum(1 for _line, info, _body in fenced_blocks(raw) if is_mermaid_fence(info))
     msg = f"ok ({mermaid} Mermaid left as code: {MERMAID_ADVICE})" if mermaid else "ok"
     return Conversion(src, dst, True, msg)
 
 
+#: Folders under a source tree that hold somebody else's Markdown, never pages
+#: of this site: a ``docs/`` with a virtual environment or a ``node_modules``
+#: inside it put every dependency's README on the site.
+SKIPPED_DIRS: frozenset[str] = frozenset({"node_modules", "__pycache__", "site-packages"})
+
+
 def gather_inputs(target: Path) -> list[Path]:
-    """Return the Markdown files to convert (the file, or all ``*.md`` under a dir)."""
+    """
+    Return the Markdown files to convert (the file, or all ``*.md`` under a dir).
+
+    Under a directory, hidden folders (``.git``, ``.venv``) and the folders in
+    :data:`SKIPPED_DIRS` are not walked.
+    """
     if target.is_file():
         return [target]
-    return sorted(target.rglob("*.md")) + sorted(target.rglob("*.markdown"))
+
+    def _kept(p: Path) -> bool:
+        parts = p.relative_to(target).parts[:-1]
+        return p.is_file() and not any(
+            part.startswith(".") or part in SKIPPED_DIRS for part in parts
+        )
+
+    found = [*target.rglob("*.md"), *target.rglob("*.markdown")]
+    return sorted(p for p in found if _kept(p))
 
 
 @sprezzature_command(
@@ -397,7 +490,10 @@ def _run(args: SimpleNamespace) -> int:
 
     failures = 0
     for src in inputs:
-        rel_dir = src.resolve().relative_to(root.resolve()).parent
+        # Relative to the tree as walked, not as resolved: a symlink to a file
+        # elsewhere is still a page of this tree, and resolving it first made
+        # ``relative_to`` raise and stop the build.
+        rel_dir = src.relative_to(root).parent
         out_subdir = args.out / rel_dir
         result = convert_one(
             src,
