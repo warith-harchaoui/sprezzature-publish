@@ -239,6 +239,11 @@ class HeadScanner(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.facts = PageFacts()
         self._in_title = False
+        # The document title is the first <title> outside <svg>. Every
+        # <title> used to be joined, so an inline logo's "Logo" turned the
+        # page "Home" into "HomeLogo", and --fix copied that into og:title.
+        self._svg_depth = 0
+        self._title_done = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         """Record one opening tag's contribution to :class:`PageFacts`."""
@@ -249,8 +254,10 @@ class HeadScanner(HTMLParser):
             self.facts.html_line = line
         elif tag == "head":
             self.facts.has_head = True
+        elif tag == "svg":
+            self._svg_depth += 1
         elif tag == "title":
-            self._in_title = True
+            self._in_title = not self._svg_depth and not self._title_done
         elif tag == "meta":
             name = a.get("name", "").lower()
             prop = a.get("property", "").lower()
@@ -277,8 +284,11 @@ class HeadScanner(HTMLParser):
 
     def handle_endtag(self, tag: str) -> None:
         """Close the title so stray text after ``</title>`` is not collected."""
-        if tag == "title":
+        if tag == "svg" and self._svg_depth:
+            self._svg_depth -= 1
+        elif tag == "title" and self._in_title:
             self._in_title = False
+            self._title_done = True
 
     def handle_data(self, data: str) -> None:
         """Accumulate the document title's text."""
@@ -420,7 +430,8 @@ def audit_page(where: str, facts: PageFacts, *, have_base_url: bool) -> list[Fin
         )
 
     # ── Icons, as seen from the page ──────────────────────────────────
-    if not any(r.startswith("icon") or r == "shortcut icon" for r in facts.links):
+    # rel is a list of tokens: GitHub writes rel="alternate icon".
+    if not any("icon" in r.split() for r in facts.links):
         add("SITE013", ERROR, "No favicon link of any kind in <head>.")
     if "apple-touch-icon" not in facts.links:
         # Apple documents two fallbacks, and a modern one that inverts the
@@ -759,11 +770,17 @@ def icon_head_lines(root: Path, facts: PageFacts) -> list[str]:
     # Keep only the (rel, href) pairs the page does not already carry, so a
     # second run is a no-op and the several rel="icon" sizes all survive.
     # theme-color lines from head.html belong to the meta planner, not here.
+    # Only icon and manifest links: a site's own head.html partial also holds
+    # stylesheets and preconnects, and every one of them was copied into
+    # every page.
     out: list[str] = []
     for line in candidates:
         rel_m = re.search(r'rel="([^"]+)"', line)
         href_m = re.search(r'href="([^"]+)"', line)
         if not rel_m or not href_m:
+            continue
+        tokens = set(rel_m.group(1).lower().split())
+        if not tokens & {"icon", "apple-touch-icon", "manifest", "mask-icon"}:
             continue
         pair = (rel_m.group(1).lower().strip(), href_m.group(1))
         if pair in present:
@@ -851,13 +868,12 @@ def apply_fix(text: str, facts: PageFacts, insertions: list[str], lang: str) -> 
     # 1. Folk GEO tags: remove the whole tag, and the line if it held nothing else.
     if facts.folk_tags:
         names = "|".join(re.escape(n) for n, _ in facts.folk_tags)
-        new = re.sub(
-            rf'^[ \t]*<meta\s+name=["\'](?:{names})["\'][^>]*>[ \t]*\r?\n',
-            "",
-            new,
-            flags=re.I | re.M,
-        )
-        new = re.sub(rf'<meta\s+name=["\'](?:{names})["\'][^>]*>', "", new, flags=re.I)
+        # name= anywhere in the tag, quoted or not: a tag written
+        # content="yes" name="ai-content" survived every --fix, and the
+        # finding never cleared.
+        tag = rf'<meta\b(?=[^>]*\bname=["\']?(?:{names})(?:["\'\s/>]))[^>]*>'
+        new = re.sub(rf"^[ \t]*{tag}[ \t]*\r?\n", "", new, flags=re.I | re.M)
+        new = re.sub(tag, "", new, flags=re.I)
 
     # 2. lang on <html>, only when the operator named one.
     if lang and not facts.lang:
