@@ -4,6 +4,20 @@ All notable changes to `sprezzature-publish` are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [1.10.0] — 2026-12-19
+
+### Changed
+
+- **`meta`, `plain`, `faq`, `lint --ai` and `narrate --ai-hints` need only an
+  OpenAI-compatible server**, named by `BEST_LLM_BASE_URL` (`OLLAMA_URL` still
+  read as an older name): `POST /v1/chat/completions` and `GET /v1/models`.
+  `scripts/_server.py` replaces `_ollama.py`, which stays as an alias.
+- **Mistral 5 Nano is the suite's one local model** (`mistral-5-nano`), decided by Warith HARCHAOUI on
+  2026-12-19; `qwen3-vl:8b` is no longer named anywhere in the code. Requires
+  `best-engine-ai-helper>=1.14.0`, the first release with its `server` module.
+
 ## [1.9.0] — 2026-12-10
 
 ### Changed
