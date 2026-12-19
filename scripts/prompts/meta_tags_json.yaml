@@ -2,7 +2,7 @@
 #
 # Used by: sprezzature-publish/scripts/meta_from_ollama.py (build_prompt).
 #
-# Asks a local Ollama model to draft title / description / Open Graph /
+# Asks the configured model to draft title / description / Open Graph /
 # Twitter / Schema.org-type fields for a single page, returned as a
 # strict JSON object. Dynamic fields (lang_line, brand_block,
 # goal_block, page_block) are assembled in Python and substituted at

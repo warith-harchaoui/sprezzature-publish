@@ -3,8 +3,8 @@
 plain_language
 ==============
 
-Rewrite UI copy at a target reading level using the local Ollama model
-already used by :mod:`alt_from_ollama`. Meaning is preserved; jargon and
+Rewrite UI copy at a target reading level with a model on any
+OpenAI-compatible server (see :mod:`_server`). Meaning is preserved; jargon and
 marketing voice are removed.
 
 Cognitive accessibility (WCAG 2.4.5, Understanding 3.1.5, Reading Level)
@@ -50,7 +50,7 @@ Usage
 
 Notes
 -----
-* Python 3.10+, ``requests`` (shared with :mod:`alt_from_ollama`).
+* Python 3.10+, ``best-engine-ai-helper``.
 * Cache: ``~/.cache/sprezzature-skill/plain/`` — override with ``SPREZZATURE_CACHE_DIR``;
   disable with ``SPREZZATURE_NO_CACHE=1`` or ``--no-cache``.
 * The rewriter refuses to invent facts. If the input is already plain
@@ -76,10 +76,9 @@ import click
 from _click import run_command, sprezzature_command  # noqa: E402
 
 # Every LLM/VLM call across sprezzature-* routes through this one function —
-# no script imports an Ollama/OpenAI/LangChain client directly. It resolves
-# the backend and model tag from the SPREZZATURE_LLM_* environment variables
-# (SPREZZATURE_LLM_BACKEND defaults to "ollama"); the `model` argument passed
-# at each call site below is a per-call override on top of that.
+# no script imports a model client directly. The `engine=` built by
+# `_server.server_engine` sends it, over the OpenAI wire format, to the server
+# BEST_LLM_BASE_URL names; nothing more than /v1/chat/completions is required.
 try:
     from best_engine_ai_helper.llm import chat as _llm_chat
 except ImportError as _exc:  # pragma: no cover - dependency guard
@@ -88,16 +87,16 @@ except ImportError as _exc:  # pragma: no cover - dependency guard
         "pip install 'sprezzature-publish'"
     ) from _exc
 
-# Shared Ollama helpers live in _ollama.py inside this skill folder so
+# The shared server helpers live in _server.py inside this skill folder so
 # the script does not need a cross-skill import after the 0.2.0 split.
 sys.path.insert(0, str(Path(__file__).parent))
 from _lang import detect_text_language  # noqa: E402
-from _ollama import (  # noqa: E402
+from _server import (  # noqa: E402
     LANG_INSTRUCTIONS,
-    OLLAMA_URL,
     detect_lang,
-    ollama_engine,
     pick_default_model,
+    server_engine,
+    unreachable_hint,
 )
 from _wallet import memoized  # noqa: E402
 
@@ -118,7 +117,7 @@ CACHE_DIR: Path = (
     / "plain"
 )
 
-#: Cache toggle, mirroring the other Ollama helpers.
+#: Cache toggle, mirroring the other model helpers.
 NO_CACHE: bool = bool(os.environ.get("SPREZZATURE_NO_CACHE") or os.environ.get("FRONT_NO_CACHE"))
 
 
@@ -140,7 +139,7 @@ def _cache_key(text: str, grade: int, lang: str, preserve: list[str], model: str
     preserve : list of str
         Tokens the rewriter must keep verbatim. Sorted for stability.
     model : str
-        Ollama model tag.
+        Model id sent to the server.
 
     Returns
     -------
@@ -198,7 +197,7 @@ def build_prompt(text: str, grade: int, lang: str, preserve: list[str]) -> str:
     Returns
     -------
     str
-        The full prompt, ready to send to Ollama.
+        The full prompt, ready to send to the model.
     """
     # The language line commits the model to a single language early.
     lang_line: str = LANG_INSTRUCTIONS.get(lang, LANG_INSTRUCTIONS["en"])
@@ -254,8 +253,8 @@ def rewrite(
     preserve : list of str or None, optional
         Tokens the model must keep verbatim (brand names, identifiers).
     model : str or None, optional
-        Ollama model tag to use. ``None`` takes the one model,
-        ``qwen3-vl:8b``, from :func:`pick_default_model`.
+        Model id to use. ``None`` takes the configured one from
+        :func:`pick_default_model`.
 
     Returns
     -------
@@ -265,7 +264,7 @@ def rewrite(
     Raises
     ------
     SystemExit
-        With code ``2`` when Ollama is unreachable.
+        With code ``2`` when the model server is unreachable.
 
     Examples
     --------
@@ -295,15 +294,12 @@ def rewrite(
         """Rewrite ``text`` through the model, retrying once if it overshoots."""
         prompt = build_prompt(text, target_grade, lang, preserve)
         try:
-            out: str = str(_llm_chat(prompt, model=model, engine=ollama_engine(model))).strip()
+            out: str = str(_llm_chat(prompt, model=model, engine=server_engine(model))).strip()
         except RuntimeError as e:
             # best_engine_ai_helper.llm.chat wraps both connection failures and
             # HTTP error responses into RuntimeError (not requests.exceptions.*)
             # regardless of backend, so both cases are one except clause now.
-            sys.stderr.write(
-                f"Cannot reach Ollama at {OLLAMA_URL}, or it returned an error: {e}\n"
-                f"Start it with `ollama serve`, then `ollama pull {model}`.\n"
-            )
+            sys.stderr.write(unreachable_hint(model, e) + "\n")
             sys.exit(2)
 
         # Length sanity check — if the model overshot, re-ask once with a tighter
@@ -315,7 +311,7 @@ def rewrite(
                 f"Keep it to AT MOST {int(len(text) * MAX_LENGTH_FACTOR)} characters.\n"
             )
             try:
-                out = str(_llm_chat(tighter, model=model, engine=ollama_engine(model))).strip()
+                out = str(_llm_chat(tighter, model=model, engine=server_engine(model))).strip()
             except RuntimeError:
                 # If the retry fails, keep the over-long rewrite — it is still
                 # better than the original marketing copy in most cases.
@@ -338,8 +334,8 @@ def rewrite(
 @sprezzature_command(
     "sprezzature-publish-plain",
     help=(
-        "Rewrite UI copy at a target reading level via a local Ollama "
-        "model. Preserves meaning, strips marketing voice; output length "
+        "Rewrite UI copy at a target reading level via a model on an "
+        "OpenAI-compatible server. Preserves meaning, strips marketing voice; output length "
         "≤ 1.1× original."
     ),
     epilog=(
@@ -415,8 +411,7 @@ def _cli(
 
     preserve_list: list[str] = [t.strip() for t in preserve.split(",") if t.strip()]
 
-    # The model is fixed (qwen3-vl:8b); ``rewrite`` resolves it via
-    # ``pick_default_model`` — not user-selectable.
+    # ``rewrite`` resolves the model via ``pick_default_model``.
     out = rewrite(
         text,
         target_grade=target_grade,

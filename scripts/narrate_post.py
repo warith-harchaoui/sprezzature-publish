@@ -20,8 +20,8 @@ Pipeline
 2. ``_narrate.load_pronunciation`` / ``apply_pronunciation_text``
    adjust what is *spoken* so brand names / acronyms are pronounced
    correctly; the cue text keeps the page's words.
-3. **Optional** ``--ai-hints`` calls a local Ollama vision-or-text
-   model per segment and enriches the hints with semantic context
+3. **Optional** ``--ai-hints`` calls a model on an OpenAI-compatible
+   server per segment and enriches the hints with semantic context
    the structure alone cannot see (sarcasm, build-up before a
    punchline, pacing). Defaults to off — the deterministic
    structural path stays the baseline.
@@ -56,7 +56,7 @@ Usage
         --voice-sample voices/me.wav \\
         posts/hello.md
 
-    # Enrich segment hints via local Ollama (qwen3-vl:8b, the one model)
+    # Enrich segment hints via the configured OpenAI-compatible server
     sprezzature-publish-narrate \\
         --engine openvoice --voice base-en-default \\
         --ai-hints \\
@@ -74,8 +74,8 @@ Requirements
   modality in both directions and is a base dependency. Each engine's model
   files are fetched once with
   ``sprezzature-audio-install-voice --engine <kokoro|openvoice|chatterbox>``.
-* A running Ollama daemon if ``--ai-hints`` is passed (the same
-  daemon ``sprezzature-publish-meta`` uses).
+* A running OpenAI-compatible server if ``--ai-hints`` is passed (the
+  same server ``sprezzature-publish-meta`` uses).
 
 Author
 ------
@@ -101,10 +101,9 @@ def _llm_chat(*args: Any, **kwargs: Any) -> Any:
     """The one LLM call this tool makes, imported at the moment it is made.
 
     Every LLM/VLM call across sprezzature-* routes through this one function
-    — no script imports an Ollama/OpenAI/LangChain client directly. It
-    resolves the backend and model tag from the SPREZZATURE_LLM_*
-    environment variables (SPREZZATURE_LLM_BACKEND defaults to "ollama");
-    the `model` argument at the call site is a per-call override on top.
+    — no script imports a model client directly. The ``engine=`` from
+    ``_server.server_engine`` sends it to the OpenAI-compatible server
+    BEST_LLM_BASE_URL names.
 
     Deferred rather than imported at module level, which is how it was
     written and which made the whole command depend on an extra it uses only
@@ -200,14 +199,10 @@ DEFAULT_VOICE: dict[str, str] = {
     "chatterbox": "default",
 }
 
-#: The one authorized LLM for ``--ai-hints`` — ``qwen3-vl:8b`` (via Ollama), the
-#: same model :mod:`alt_from_ollama` uses, so the user only ever pulls one. Not
-#: user-selectable; ``OLLAMA_MODEL`` is honoured only as a test seam.
-DEFAULT_LLM_MODEL: str = os.environ.get("OLLAMA_MODEL", "qwen3-vl:8b")
-
-#: Ollama daemon URL and the ``engine=`` that sends the call there, from the
-#: one module every tool here reads them from.
-from _ollama import OLLAMA_URL, ollama_engine  # noqa: E402,F401
+#: The server and the ``engine=`` that sends the call there, from the one
+#: module every tool here reads them from. The model is resolved when
+#: ``--ai-hints`` runs, not at import, so the command starts without a server.
+from _server import pick_default_model, server_engine  # noqa: E402
 
 # ── LLM enrichment (optional, opt-in via --ai-hints) ──────────────────────
 
@@ -221,7 +216,7 @@ def _llm_classify_segment(
     timeout_s: float,
 ) -> dict[str, Any]:
     """
-    Ask the local Ollama model to annotate one segment.
+    Ask the configured model to annotate one segment.
 
     Returns an empty dict on any error (network, timeout, JSON parse
     failure) so the caller falls back to structural defaults — fail
@@ -234,7 +229,7 @@ def _llm_classify_segment(
     prev_text, next_text : str
         Adjacent segment text, used as context.
     model : str
-        Ollama model tag (e.g. ``qwen3-vl:8b``).
+        Model id sent to the server.
     timeout_s : float
         Per-call wall-clock budget.
 
@@ -258,7 +253,7 @@ def _llm_classify_segment(
                 user_prompt,
                 system=LLM_SYSTEM_PROMPT,
                 model=model,
-                engine=ollama_engine(model),
+                engine=server_engine(model),
             )
         ).strip()
         return json.loads(text) if text else {}
@@ -270,7 +265,7 @@ def _llm_classify_segment(
 def enrich_with_llm(
     segments: list[Segment],
     *,
-    model: str = DEFAULT_LLM_MODEL,
+    model: str | None = None,
     timeout_s: float = 30.0,
 ) -> list[Segment]:
     """
@@ -282,8 +277,8 @@ def enrich_with_llm(
     Parameters
     ----------
     segments : list of Segment
-    model : str
-        Ollama model tag.
+    model : str or None
+        Model id; ``None`` takes :func:`pick_default_model`.
     timeout_s : float
         Per-segment wall-clock budget.
 
@@ -292,6 +287,7 @@ def enrich_with_llm(
     list of Segment
         Same length as the input; one merged segment per input.
     """
+    model = model or pick_default_model()
     out: list[Segment] = []
     for i, seg in enumerate(segments):
         prev_text: str = segments[i - 1]["text"] if i > 0 else ""
@@ -329,7 +325,7 @@ def _math_narrator(model: str) -> MathNarrator:
     def narrate(latex: str, lang: str) -> str | None:
         prompt = render_prompt("latex_caption", prompts_dir=prompts, latex_src=latex, lang=lang)
         answer = (
-            str(_llm_chat(prompt, model=model, engine=ollama_engine(model)))
+            str(_llm_chat(prompt, model=model, engine=server_engine(model)))
             .strip()
             .strip('"')
             .strip()
@@ -736,7 +732,7 @@ def _raw_epilog(text: str | None) -> str:
     "--ai-hints",
     "ai_hints",
     is_flag=True,
-    help="Enrich segment hints via local Ollama (off by default).",
+    help="Enrich segment hints via the configured OpenAI-compatible server (off by default).",
 )
 @click.option(
     "--ai-hints-only",
@@ -890,8 +886,7 @@ def _run(args: SimpleNamespace) -> int:
     pronunciation = load_pronunciation(args.post)
 
     if args.ai_hints:
-        # The model is fixed at qwen3-vl:8b (the one authorized LLM); not a CLI
-        # knob. ``enrich_with_llm`` defaults to ``DEFAULT_LLM_MODEL``.
+        # ``enrich_with_llm`` resolves the model from the server's configuration.
         segments = enrich_with_llm(segments)
 
     if args.ai_hints_only:
@@ -928,7 +923,7 @@ def _run(args: SimpleNamespace) -> int:
     # out: "the sum over i of x i, all over n" is a transliteration, and
     # only a sentence survives being heard once with no page in front of
     # you. Behind --ai-hints, like every other thing here that asks a model.
-    narrator = _math_narrator(DEFAULT_LLM_MODEL) if args.ai_hints else None
+    narrator = _math_narrator(pick_default_model()) if args.ai_hints else None
     spoken = explode_to_sentences(spoken_segments) if spoken_segments else None
     if spoken is not None and len(spoken) != len(segments):
         # Should not happen any more: the spoken text keeps the page's shape

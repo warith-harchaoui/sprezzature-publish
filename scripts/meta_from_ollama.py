@@ -4,7 +4,7 @@ meta_from_ollama
 ================
 
 Draft HTML ``<meta>`` tags from a page's *goal and content*, using a local
-Ollama model. The tool reads either a free-text goal description, an existing
+model on an OpenAI-compatible server. The tool reads either a free-text goal description, an existing
 HTML file, or a live URL, alone or in combination, and returns a single
 JSON object with suggested values for the canonical web meta surfaces.
 
@@ -56,8 +56,8 @@ Central guidance. See ``sprezzature/references/meta-tags.md``.
 Notes
 -----
 * Requires Python 3.10+, ``best-engine-ai-helper``. No Pillow dependency.
-* Default model and endpoint are inherited from :mod:`alt_from_ollama`
-  (``OLLAMA_URL``, ``OLLAMA_MODEL`` — the one model is qwen3-vl:8b).
+* Model and server come from best-engine-ai-helper (``BEST_LLM_BASE_URL``,
+  ``BEST_LLM_TEXT``); any OpenAI-compatible server will do.
 * On-disk cache lives under ``~/.cache/sprezzature-skill/meta/`` by default.
   Override with ``SPREZZATURE_CACHE_DIR``; disable with ``SPREZZATURE_NO_CACHE=1`` or
   ``--no-cache``. It is a `wallet-helper`_ ledger (see :mod:`_wallet`), so two
@@ -87,10 +87,9 @@ import click
 from _click import run_command, sprezzature_command  # noqa: E402
 
 # Every LLM/VLM call across sprezzature-* routes through this one function —
-# no script imports an Ollama/OpenAI/LangChain client directly. It resolves
-# the backend and model tag from the SPREZZATURE_LLM_* environment variables
-# (SPREZZATURE_LLM_BACKEND defaults to "ollama"); the `model` argument passed
-# at each call site below is a per-call override on top of that.
+# no script imports a model client directly. The `engine=` built by
+# `_server.server_engine` sends it, over the OpenAI wire format, to the server
+# BEST_LLM_BASE_URL names; nothing more than /v1/chat/completions is required.
 try:
     from best_engine_ai_helper.llm import chat as _llm_chat
 except ImportError as _exc:  # pragma: no cover - dependency guard
@@ -99,16 +98,16 @@ except ImportError as _exc:  # pragma: no cover - dependency guard
         "pip install 'sprezzature-publish'"
     ) from _exc
 
-# Shared Ollama helpers live in _ollama.py inside this skill folder so
+# The shared server helpers live in _server.py inside this skill folder so
 # the script does not need a cross-skill import after the 0.2.0 split.
 sys.path.insert(0, str(Path(__file__).parent))
 from _lang import detect_text_language, extract_body_text  # noqa: E402
-from _ollama import (  # noqa: E402
+from _server import (  # noqa: E402
     LANG_INSTRUCTIONS,
-    OLLAMA_URL,
     detect_lang,
-    ollama_engine,
     pick_default_model,
+    server_engine,
+    unreachable_hint,
 )
 from _wallet import memoized  # noqa: E402
 
@@ -134,7 +133,7 @@ CACHE_DIR: Path = (
 NO_CACHE: bool = bool(os.environ.get("SPREZZATURE_NO_CACHE") or os.environ.get("FRONT_NO_CACHE"))
 
 #: Schema-of-output fragment appended to every prompt. Kept verbatim to give
-#: the model an explicit contract — ``format=json`` on the Ollama call also
+#: the model an explicit contract — :func:`extract_json` also
 #: enforces this at parse time, but the human-readable spec helps the model.
 JSON_SCHEMA_HINT: str = """
 Return a single JSON object, no prose around it, with exactly these keys:
@@ -179,7 +178,7 @@ def _cache_key(goal: str, page_text: str, site_name: str, lang: str, model: str)
     lang : str
         Two-letter language code.
     model : str
-        Ollama model tag, e.g. ``qwen3-vl:8b``.
+        Model id sent to the server.
 
     Returns
     -------
@@ -316,7 +315,7 @@ def build_prompt(goal: str, page_text: str, site_name: str, lang: str) -> str:
     Returns
     -------
     str
-        Full prompt ready to send to Ollama's ``/api/generate``.
+        Full prompt ready to send to the model.
     """
     lang_line: str = LANG_INSTRUCTIONS.get(lang, LANG_INSTRUCTIONS["en"])
     brand_block: str = f"\nBrand / site name: {site_name}\n" if site_name else ""
@@ -381,7 +380,7 @@ def extract_json(text: str) -> dict:
     "sprezzature-publish-meta",
     help=(
         "Draft per-page meta tags (title, description, Open Graph, Twitter "
-        "Card, Schema.org @type) via a local Ollama model. Returns a strict "
+        "Card, Schema.org @type) via a model on an OpenAI-compatible server. Returns a strict "
         "JSON object on stdout."
     ),
     epilog=(
@@ -433,7 +432,7 @@ def _cli(
     -------
     int
         Process exit code: ``0`` on success, ``1`` on a JSON parse failure,
-        ``2`` on Ollama connectivity failure.
+        ``2`` when the model server cannot be reached.
     """
     # The cache flag is module-level; flipping it inside the command keeps
     # the control flow in this function instead of leaking into Click.
@@ -467,7 +466,7 @@ def _cli(
         resolved_lang = detect_text_language(page_text, fallback=detect_lang())
     else:
         resolved_lang = detect_lang()
-    # The model is fixed (qwen3-vl:8b, the one authorized LLM); not a CLI knob.
+    # The model comes from the server's configuration, not a CLI knob.
     resolved_model: str = pick_default_model()
 
     cache_k = _cache_key(goal, page_text, site_name, resolved_lang, resolved_model)
@@ -477,7 +476,7 @@ def _cli(
         prompt = build_prompt(goal, page_text, site_name, resolved_lang)
         try:
             raw: str = str(
-                _llm_chat(prompt, model=resolved_model, engine=ollama_engine(resolved_model))
+                _llm_chat(prompt, model=resolved_model, engine=server_engine(resolved_model))
             )
         except RuntimeError as exc:
             # best_engine_ai_helper.llm.chat wraps connection/HTTP failures into
@@ -499,11 +498,7 @@ def _cli(
             enabled=not NO_CACHE,
         )
     except _ModelUnreachable:
-        click.echo(
-            f"Cannot reach Ollama at {OLLAMA_URL}. "
-            f"Start it with `ollama serve`, then `ollama pull {resolved_model}`.",
-            err=True,
-        )
+        click.echo(unreachable_hint(resolved_model), err=True)
         return 2
     except _UnparseableAnswer as e:
         click.echo(str(e), err=True)

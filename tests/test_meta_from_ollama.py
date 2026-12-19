@@ -1,7 +1,7 @@
 """
 test_meta_from_ollama — coverage for ``scripts/meta_from_ollama.py``.
 
-The Ollama call is mocked; cache directory redirected per test.
+The model call is mocked; cache directory redirected per test.
 
 Author
 ------
@@ -190,10 +190,11 @@ class TestCache:
 # ── End-to-end main() ──────────────────────────────────────────────────────
 
 
-def _mock_ollama_response(payload_str: str) -> MagicMock:
-    """Build a MagicMock that mimics ``requests.Response``."""
+def _mock_server_response(payload_str: str) -> MagicMock:
+    """Build a MagicMock that mimics an OpenAI-compatible ``requests.Response``."""
     mock = MagicMock()
-    mock.json.return_value = {"response": payload_str}
+    mock.status_code = 200
+    mock.json.return_value = {"choices": [{"message": {"content": payload_str}}]}
     mock.raise_for_status = MagicMock()
     return mock
 
@@ -218,7 +219,7 @@ class TestMain:
                 "keywords_hint": ["demo", "test"],
             }
         )
-        mock_resp = _mock_ollama_response(reply)
+        mock_resp = _mock_server_response(reply)
         monkeypatch.setattr(
             sys,
             "argv",
@@ -254,7 +255,7 @@ class TestMain:
         html_path = tmp_path / "page.html"
         html_path.write_text("<p>Body.</p>", encoding="utf-8")
         # Reply with no braces → extract_json raises → main returns 1.
-        mock_resp = _mock_ollama_response("the model forgot to return JSON")
+        mock_resp = _mock_server_response("the model forgot to return JSON")
         monkeypatch.setattr(sys, "argv", ["meta", str(html_path), "--lang", "en"])
         with patch("requests.post", return_value=mock_resp):
             rc = meta.main()

@@ -48,18 +48,37 @@ def isolate_cache(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_real_model_server(monkeypatch):
+    """
+    Point the model server at a port where nothing listens.
+
+    A test that forgets to mock the transport then fails fast instead of
+    reaching whatever OpenAI-compatible server this machine happens to run,
+    and resolving a model id never depends on what that server holds.
+    """
+    for var in (
+        "SPREZZATURE_LLM_BASE_URL",
+        "OLLAMA_URL",
+        "BEST_LLM_BACKEND",
+        "SPREZZATURE_LLM_BACKEND",
+    ):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("BEST_LLM_BASE_URL", "http://127.0.0.1:9")
+
+
+@pytest.fixture(autouse=True)
 def no_content_scan(monkeypatch):
     """
     Keep the content-safety scan out of unit tests that mock the transport.
 
-    The Ollama-backed tools call ``best_engine_ai_helper.llm.chat``, which
+    The model-backed tools call ``best_engine_ai_helper.llm.chat``, which
     since 1.4 scans every prompt and response through an NSFW classifier
     before the request leaves. The classifier is an optional extra, so a bare
     install falls back to a keyword heuristic and nothing happens here.
 
     But on a machine where ``transformers`` is installed for some other
     reason, the scan loads a 270 MB model from HuggingFace, and these tests go
-    from "the Ollama call is mocked" to "the suite downloads a model and needs
+    from "the model call is mocked" to "the suite downloads a model and needs
     the network". That is a CI job failing for a reason nothing here caused,
     and a local run taking seconds where it should take milliseconds.
     """

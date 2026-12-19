@@ -23,7 +23,8 @@ compatibility: >-
   Chatterbox, Kokoro and OpenVoice, picked by speaker-helper's router); no
   feature extras. meta,
   plain, faq (unless ``--no-llm``), ``lint --ai`` and ``narrate --ai-hints``
-  also need a running local Ollama daemon.
+  also need a model server that speaks the OpenAI API, named by
+  ``BEST_LLM_BASE_URL``.
 metadata:
   author: Warith HARCHAOUI
   version: 1.9.1
@@ -213,7 +214,7 @@ modified in place.
 - `references/site-indexes.md` — robots.txt, sitemap.xml, llms.txt, llms-full.txt, Atom / RSS, humans.txt.
 - `references/seo-essentials.md` — Google's three Search Essentials pillars + the AI Optimization Guide's foundations, applied concretely to the artifacts this skill emits. Use it when the user asks about SEO / AI search / "is this third-party advice true?".
 - `references/plain-language.md` — rewrite copy at a target reading level; preserves meaning.
-- `references/audio-narration.md` — *(optional editorial enhancement, not WCAG-required)* turn a Markdown post (or an existing HTML page) into a narrated WAV (Waveform Audio File Format, the standard uncompressed audio file) / MP3 via ChatterboxTTS (the router's answer today), OpenVoice v2 (both MIT for code **and** weights) or Kokoro (Apache-2.0). Structural narration hints from headings / lists / blockquotes / emoji, optional LLM (large language model, the kind of AI behind chatbots such as ChatGPT or Claude) enrichment via the same local Ollama daemon already used for alt-text, voice cloning (OpenVoice, Chatterbox) from a 6-30 s designer-supplied sample, RSS enclosure injection turns the blog feed into a podcast feed.
+- `references/audio-narration.md` *(optional editorial enhancement, not WCAG-required)*: turns a Markdown post (or an existing HTML page) into a narrated WAV (Waveform Audio File Format, the standard uncompressed audio file) or MP3 with ChatterboxTTS (the router's answer today), OpenVoice v2 (MIT for code **and** weights, like Chatterbox) or Kokoro (Apache-2.0). Headings, lists, blockquotes and emoji give the structural narration hints. An optional LLM (large language model, the kind of AI behind chatbots such as ChatGPT or Claude) adds context to those hints, through the same model server as the other tools. Voice cloning (OpenVoice, Chatterbox) works from a 6-30 s sample the designer supplies. RSS enclosure injection turns the blog feed into a podcast feed.
 - `references/lint-markdown.md` — every `sprezzature-publish-lint` rule (`MD000`–`MD050`, `MDX001`–`MDX003`, `MMD001`), `--fix` and the read-only `--ai` pass.
 - `references/writing-standards.md` — the per-language writing charters and the prompt files that inject them.
 - `references/i18n.md` — multilingual frontend (URL strategy, `Intl.*`, plurals, RTL (right-to-left, scripts such as Arabic or Hebrew), persisted choice). Default language pair is configurable per project (EN/FR, EN/DE, EN/ES, EN/JA, …).
@@ -224,16 +225,16 @@ Every command below comes with the one `pip install sprezzature-publish`; there 
 
 | Command | Needs | Purpose |
 |---|---|---|
-| `sprezzature-publish-lint` | — (`--ai`: Ollama) | Lints Markdown before it renders; `--fix` for trailing whitespace |
+| `sprezzature-publish-lint` | — (`--ai`: model server) | Lints Markdown before it renders; `--fix` for trailing whitespace |
 | `sprezzature-publish-html` | — | Markdown → static HTML pages, KaTeX for math; `--readalong <dir>` binds a narration |
 | `sprezzature-publish-icons` | — | Full favicon / PWA icon set + manifest + head snippet from a single logo |
-| `sprezzature-publish-meta` | Ollama | Drafts title / description / OG / Twitter / JSON-LD from a goal or HTML page |
+| `sprezzature-publish-meta` | Model server | Drafts title / description / OG / Twitter / JSON-LD from a goal or HTML page |
 | `sprezzature-publish-indexes` | — | robots.txt + sitemap.xml + llms.txt + llms-full.txt + an Atom feed (RSS 2.0 with `--rss`) + humans.txt (`--humans`) |
 | `sprezzature-publish-audit` | — | Audits an **emitted** site — directory, single page or live URL — and repairs with `--fix` what can be derived. The entry point for "improve this existing site". |
 | `sprezzature-publish-cta` | — | Detects the calls to action a site offers, asks which ones it is for, writes `ctas.yaml`, audits every page against it. Rules only. |
-| `sprezzature-publish-faq` | Ollama, unless `--no-llm` | Builds the FAQ a site lacks from its pages, grounded and gap-reported; `--audit --fix` checks and rewrites `FAQPage` markup. |
+| `sprezzature-publish-faq` | Model server, unless `--no-llm` | Builds the FAQ a site lacks from its pages, grounded and gap-reported; `--audit --fix` checks and rewrites `FAQPage` markup. |
 | `sprezzature-publish-findable` | — | One SEO + GEO + AEO report, money pages first, `--fix` for the deterministic repairs. |
-| `sprezzature-publish-plain` | Ollama | Rewrites copy at a target grade (`--target-grade`, default 8); strips marketing voice |
+| `sprezzature-publish-plain` | Model server | Rewrites copy at a target grade (`--target-grade`, default 8); strips marketing voice |
 | `sprezzature-publish-changelog` | — | Every sibling repository's `CHANGELOG.md` → one dated Atom and RSS feed, a release per entry |
 | `sprezzature-publish-narrate` *(optional)* | the engine's model files, once: `sprezzature-audio-install-voice --engine chatterbox` (the router's answer today) | Narrates a Markdown post or an HTML page via local OSS (open-source software, code anyone may read, run and change) TTS, writing the timed track beside the audio. Engine left to speaker-helper's router unless `--engine` is given. Editorial enhancement, not WCAG-required. |
 | `sprezzature-publish-readalong` *(optional)* | — | Adds the read-along to an **existing** HTML page, which has no Markdown to rebuild from. `--scope` picks the element to read; the input is never modified in place. |
@@ -243,7 +244,7 @@ Every command below comes with the one `pip install sprezzature-publish`; there 
 | _(the read-along wiring, in the package)_ | — | Wires a narrated page to its audio: a span per sentence, the `<audio>` + `<track>` player, reading time beside measured listening time. Used by `sprezzature-publish-html --readalong` and `sprezzature-publish-readalong`; refuses rather than mis-align. |
 | _(voice chooser)_ | — | `sprezzature-audio-voice` lists engine voices and generates per-voice demo clips, so the designer chooses by listening. |
 | _(voice installer)_ | — | `sprezzature-audio-install-voice --engine kokoro\|openvoice\|chatterbox\|all` fetches the model files (Kokoro's ONNX (Open Neural Network Exchange, a file format that lets a trained model run without the tool that trained it) model, OpenVoice v2 checkpoints) and sets up the ChatterboxTTS voice library. |
-| _(internal helpers, in the package)_ | — | Language detection + Ollama client + narration segment extractor shared by other scripts |
+| _(internal helpers, in the package)_ | — | Language detection + model-server client + narration segment extractor shared by other scripts |
 
 `make-site <tool>` and `sprezzature-publish <tool>` reach the same thirteen tools (`make-site tools` lists them), plus `skill`. After a tool name, `--help` is answered by the front door with the one-line summary; the tool's full options are on its own command (`sprezzature-publish-lint --help`).
 
@@ -254,6 +255,6 @@ Every command below comes with the one `pip install sprezzature-publish`; there 
 | Full UI design tokens, components, dark mode, dataviz | `sprezzature-ui` |
 | a11y lint (static HTML) | `sprezzature-accessibility` |
 | WCAG contrast audit, CVD (colour-vision deficiency, the medical name for colour blindness: red and green that look alike, for instance) simulation, curated palette | `sprezzature-colors` |
-| W3C alt text via local Ollama vision | `sprezzature-accessibility` |
+| W3C alt text via a local vision model | `sprezzature-accessibility` |
 | WebVTT / SRT (SubRip, the most common subtitle file: numbered captions, each with a start and end time) captions via local whisper.cpp | `sprezzature-audio` |
 | Wrap a CLI in a GUI (graphical user interface, windows, buttons and forms you click instead of typing commands) | `sprezzature-cli-gui` |

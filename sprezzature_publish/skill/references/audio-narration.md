@@ -120,10 +120,10 @@ default narration hints per segment. The pipeline honors:
 
 ## Hints enriched by a local LLM (opt-in)
 
-Pass `--ai-hints` to call the same local Ollama daemon
-`sprezzature-publish-meta` already uses (model: `qwen3-vl:8b`, or
-`OLLAMA_MODEL` when set). The LLM classifies each segment in context
-(prev / next segment, section title) and returns:
+Pass `--ai-hints` to call the model server `sprezzature-publish-meta`
+already uses (`BEST_LLM_BASE_URL`, any server that speaks the OpenAI
+API). The LLM reads each segment with its neighbours and its section
+title, then returns:
 
 ```json
 {
@@ -137,10 +137,10 @@ Pass `--ai-hints` to call the same local Ollama daemon
 }
 ```
 
-Structural baselines are the source of truth; LLM hints override on
-specific fields only and are clamped to safe bounds. If Ollama is
+Structural baselines are the source of truth. LLM hints override
+specific fields only, clamped to safe bounds. If the server is
 unreachable, the call fails soft and narration continues on the
-structural defaults; the pipeline never crashes on a missing daemon.
+structural defaults: a missing server never crashes the pipeline.
 
 **Inspect the enriched plan before committing GPU time:**
 

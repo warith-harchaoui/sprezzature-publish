@@ -699,8 +699,8 @@ def draft_with_model(
         ``(answer, sources used, note)``; an empty answer when the model
         declined, failed, or stated a number the passages do not.
     """
-    from _ollama import LANG_INSTRUCTIONS
     from _prompts import render
+    from _server import LANG_INSTRUCTIONS
 
     numbered = "\n".join(
         f"[{i}] ({s.page}{' — ' + s.heading if s.heading else ''}) {s.text[:900]}"
@@ -1289,7 +1289,7 @@ def model_drafter(no_cache: bool = False) -> Drafter | None:
         from best_engine_ai_helper.llm import chat as _llm_chat
     except ImportError:  # pragma: no cover - a base dependency
         return None
-    from _ollama import ollama_engine, pick_default_model
+    from _server import pick_default_model, server_engine
     from _wallet import memoized
 
     model = pick_default_model()
@@ -1300,7 +1300,7 @@ def model_drafter(no_cache: bool = False) -> Drafter | None:
             memoized(
                 "faq",
                 digest,
-                lambda: str(_llm_chat(prompt, model=model, engine=ollama_engine(model))),
+                lambda: str(_llm_chat(prompt, model=model, engine=server_engine(model))),
                 cache_dir=CACHE_DIR,
                 enabled=not (no_cache or os.environ.get("SPREZZATURE_NO_CACHE")),
             )

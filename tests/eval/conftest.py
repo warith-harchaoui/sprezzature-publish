@@ -9,16 +9,14 @@ from the default ``pytest`` run (see ``pytest.ini``). Run the suite with::
 The fixtures here keep the eval tests friendly to contributors who do not
 have a daemon or models on their machine:
 
-- :func:`ollama_available` skips a test (rather than failing) when the
-  local Ollama daemon at ``http://localhost:11434`` does not respond.
-- :func:`require_model` skips when a specific model tag has not been
-  pulled into Ollama.
+- :func:`server_available` skips a test (rather than failing) when no
+  OpenAI-compatible server answers at ``BEST_LLM_BASE_URL``.
+- :func:`require_model` skips when the server cannot serve a given model.
 - :func:`fixtures_dir` and :func:`eval_repo_root` resolve fixture paths
   the same way across all four eval modules.
 
-These fixtures intentionally do **not** start a daemon or pull models —
-that belongs to ``install_alt_ai.py`` / ``install_captions.py`` and is
-out of scope for a test session.
+These fixtures intentionally do **not** start a server or fetch models;
+that is out of scope for a test session.
 
 Author
 ------
@@ -27,10 +25,6 @@ Author
 
 from __future__ import annotations
 
-import json
-import os
-import urllib.error
-import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
@@ -98,80 +92,54 @@ def audio_fixture(fixtures_dir: Path) -> Callable[[str], Path]:
     return _lookup
 
 
-# ── Ollama-availability helpers ─────────────────────────────────────────────
+# ── Server-availability helpers ─────────────────────────────────────────────
 
-# Module-level cache so we hit the daemon at most once per pytest session. The
-# value is the parsed ``/api/tags`` JSON when the daemon is reachable, or
-# ``None`` when it isn't. ``object()`` sentinel signals "not yet queried".
-_TAGS_SENTINEL: object = object()
-_TAGS_CACHE: object | dict | None = _TAGS_SENTINEL
-
-
-def _ollama_url() -> str:
-    """Resolve the daemon's tags endpoint, honouring ``OLLAMA_HOST`` when set."""
-    base = os.environ.get("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
-    # ``OLLAMA_HOST`` accepts either a bare host:port or a full URL; normalise both.
-    if not base.startswith(("http://", "https://")):
-        base = f"http://{base}"
-    return f"{base}/api/tags"
+# Module-level cache so we hit the server at most once per pytest session. The
+# value is the model list from ``GET /v1/models`` when an OpenAI-compatible
+# server answers, or ``None`` when none does. ``object()`` signals "not yet
+# queried".
+_MODELS_SENTINEL: object = object()
+_MODELS_CACHE: object | list[str] | None = _MODELS_SENTINEL
 
 
-def _fetch_tags(url: str | None = None, timeout: float = 1.5) -> dict | None:
-    """
-    Probe the Ollama daemon's tags endpoint.
+def _served() -> list[str] | None:
+    """The configured server's model ids, or ``None`` when it does not answer."""
+    global _MODELS_CACHE
+    if _MODELS_CACHE is _MODELS_SENTINEL:
+        from best_engine_ai_helper import server
 
-    Returns the parsed JSON (with a ``models`` list) on success, or ``None``
-    when the daemon is unreachable. Network failures, timeouts, and bad JSON
-    all collapse to ``None`` — we treat them all the same way: skip.
-    """
-    global _TAGS_CACHE
-    if _TAGS_CACHE is not _TAGS_SENTINEL:
-        return _TAGS_CACHE  # type: ignore[return-value]
-    try:
-        with urllib.request.urlopen(url or _ollama_url(), timeout=timeout) as resp:
-            _TAGS_CACHE = json.loads(resp.read().decode("utf-8"))
-            return _TAGS_CACHE  # type: ignore[return-value]
-    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError):
-        _TAGS_CACHE = None
-        return None
+        _MODELS_CACHE = server.served_models(timeout=1.5)
+    return _MODELS_CACHE  # type: ignore[return-value]
 
 
 @pytest.fixture(scope="session")
-def ollama_available() -> dict:
+def server_available() -> list[str]:
     """
-    Skip the test cleanly when the local Ollama daemon is not reachable.
+    Skip the test cleanly when no OpenAI-compatible server answers.
 
-    Returns the parsed ``/api/tags`` response so individual tests can use it
-    to check whether a specific model is pulled.
+    The address is best-engine-ai-helper's (``BEST_LLM_BASE_URL``). Returns
+    the ids the server lists so a test can check that its model is there.
     """
-    tags = _fetch_tags()
-    if tags is None:
-        pytest.skip(
-            "Ollama daemon not reachable at http://localhost:11434. "
-            "Start it with `ollama serve` or "
-            "`python sprezzature-accessibility/scripts/install_alt_ai.py`."
-        )
-    return tags
+    served = _served()
+    if served is None:
+        from best_engine_ai_helper import server
+
+        pytest.skip(f"Cannot reach {server.describe()}.")
+    return served
 
 
 @pytest.fixture(scope="session")
-def require_model(ollama_available: dict) -> Callable[[str], None]:
+def require_model(server_available: list[str]) -> Callable[[str], None]:
     """
-    Return a callable that skips the test when the named model is not pulled.
+    Return a callable that skips the test when the server cannot serve a model.
 
-    The check is forgiving: we match any tag whose name *starts with* the
-    requested base (so ``qwen3-vl`` matches ``qwen3-vl:8b``).
-    Pass the bare base — the test should not care about the size/variant
-    suffix.
+    A server that holds one model serves whatever is asked for (see
+    ``best_engine_ai_helper.server.pick_model``); otherwise the id must be
+    listed.
     """
-    pulled: list[str] = [m.get("name", "") for m in ollama_available.get("models", [])]
 
-    def _check(model_base: str) -> None:
-        prefix = model_base.split(":", 1)[0]
-        if not any(name.startswith(prefix) for name in pulled):
-            pytest.skip(
-                f"Ollama model `{model_base}` not pulled. Pull it with "
-                f"`ollama pull {model_base}` and retry."
-            )
+    def _check(model: str) -> None:
+        if len(server_available) != 1 and model not in server_available:
+            pytest.skip(f"The server does not list `{model}`: {server_available}.")
 
     return _check

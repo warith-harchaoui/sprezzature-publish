@@ -97,7 +97,8 @@ class TestRewrite:
 
     def test_caches_result(self, fresh_cache):
         mock_resp = MagicMock()
-        mock_resp.json.return_value = {"response": "Get more done."}
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {"choices": [{"message": {"content": "Get more done."}}]}
         mock_resp.raise_for_status = MagicMock()
         with patch("requests.post", return_value=mock_resp) as mock_post:
             first = pl.rewrite("Boost your productivity", lang="en", model="m")
@@ -117,10 +118,12 @@ class TestRewrite:
         short_reply = "Be productive."
 
         first_resp = MagicMock()
-        first_resp.json.return_value = {"response": long_reply}
+        first_resp.status_code = 200
+        first_resp.json.return_value = {"choices": [{"message": {"content": long_reply}}]}
         first_resp.raise_for_status = MagicMock()
         second_resp = MagicMock()
-        second_resp.json.return_value = {"response": short_reply}
+        second_resp.status_code = 200
+        second_resp.json.return_value = {"choices": [{"message": {"content": short_reply}}]}
         second_resp.raise_for_status = MagicMock()
 
         with patch("requests.post", side_effect=[first_resp, second_resp]) as mock_post:
@@ -157,7 +160,8 @@ class TestMain:
         src = tmp_path / "copy.md"
         src.write_text("Boost your productivity", encoding="utf-8")
         mock_resp = MagicMock()
-        mock_resp.json.return_value = {"response": "Get more done."}
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {"choices": [{"message": {"content": "Get more done."}}]}
         mock_resp.raise_for_status = MagicMock()
         monkeypatch.setattr(
             sys,
@@ -182,7 +186,8 @@ class TestMain:
         src = tmp_path / "copy.md"
         src.write_text("Some marketing copy.", encoding="utf-8")
         mock_resp = MagicMock()
-        mock_resp.json.return_value = {"response": "Plain copy."}
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {"choices": [{"message": {"content": "Plain copy."}}]}
         mock_resp.raise_for_status = MagicMock()
         monkeypatch.setattr(
             sys,

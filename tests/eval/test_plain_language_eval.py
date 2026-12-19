@@ -2,12 +2,12 @@
 test_plain_language_eval — opt-in checks for ``plain_language.rewrite``.
 
 The deterministic suite mocks the model. This module actually calls the
-local Ollama daemon and scores the output against a handful of
+configured OpenAI-compatible server and scores the output against a handful of
 hand-written plain-language references. Run with::
 
     pytest -m eval
 
-Skips cleanly when Ollama is down, the model isn't pulled, or the
+Skips cleanly when the server is down, does not serve the model, or the
 optional measurement libraries (``textstat`` for reading-level scoring)
 are unavailable.
 
@@ -143,7 +143,7 @@ def _bag_of_words_cosine(a: str, b: str) -> float:
 
 
 @pytest.mark.parametrize("pair", PAIRS, ids=[f"pair-{i:02d}" for i in range(len(PAIRS))])
-def test_rewrite_quality(pair: dict, ollama_available, require_model) -> None:
+def test_rewrite_quality(pair: dict, server_available, require_model) -> None:
     """
     For each (marketing, plain) pair, rewrite the marketing copy and
     check meaning preservation, reading level, length, and the banned
@@ -195,6 +195,6 @@ def test_rewrite_quality(pair: dict, ollama_available, require_model) -> None:
 
 
 def test_empty_input_no_model_call() -> None:
-    """Empty / whitespace input must round-trip without contacting Ollama."""
+    """Empty / whitespace input must round-trip without contacting the server."""
     assert plain_language.rewrite("") == ""
     assert plain_language.rewrite("   \n\t  ") == "   \n\t  "

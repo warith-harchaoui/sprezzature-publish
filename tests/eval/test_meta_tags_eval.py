@@ -7,7 +7,7 @@ Run with::
 
     pytest -m eval
 
-Skips cleanly when Ollama or the chosen model is unavailable.
+Skips cleanly when the server or the chosen model is unavailable.
 
 Assertions, per ``.private/tests.md``:
 
@@ -92,7 +92,7 @@ def test_meta_tag_shape(
     kind: str,
     html_fixture,
     eval_repo_root,
-    ollama_available,
+    server_available,
     require_model,
 ) -> None:
     """End-to-end: run the CLI, parse stdout, assert on every constraint."""

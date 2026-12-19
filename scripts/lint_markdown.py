@@ -17,8 +17,8 @@ sprezzature skill. Three jobs:
    multi-line alignment with ``&`` separators, and the common pitfall of
    leaving a single backslash where ``\\\\`` is required for a line break.
 
-AI-assisted suggestions (optional). When ``--ai`` is set and a local
-Ollama daemon is reachable, the script asks the default model for
+AI-assisted suggestions (optional). When ``--ai`` is set and an
+OpenAI-compatible server is reachable, the script asks the default model for
 captions for LaTeX blocks (a sentence-long description for screen-reader
 users).
 
@@ -33,7 +33,7 @@ Usage
     sprezzature-publish-lint docs/intro.md
     sprezzature-publish-lint docs/                   # walks the dir
     sprezzature-publish-lint --fix docs/             # apply safe rewrites
-    sprezzature-publish-lint --ai docs/intro.md      # add Ollama suggestions
+    sprezzature-publish-lint --ai docs/intro.md      # add model suggestions
 
 Exit code
 ---------
@@ -362,14 +362,14 @@ def lint_latex_blocks(path: Path, text: str) -> list[Finding]:
     return findings
 
 
-# ── Optional Ollama-assisted suggestions ──────────────────────────────────
+# ── Optional model-assisted suggestions ───────────────────────────────────
 
 # These imports are deferred — the script must run without the prompt
-# templates or `_ollama.py` available (those are needed only with --ai).
+# templates or `_server.py` available (those are needed only with --ai).
 try:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from _ollama import ollama_engine, pick_default_model  # type: ignore
     from _prompts import render as render_prompt  # type: ignore
+    from _server import pick_default_model, server_engine  # type: ignore
 
     HAVE_AI = True
 except ImportError:
@@ -384,12 +384,13 @@ except ImportError:
 def _ask(prompt: str, model: str) -> str:
     """One call to the local model, through best-engine-ai-helper like every other.
 
-    This was the one tool in the package that posted to Ollama's HTTP API
-    itself: the same server, but outside the routing every other call takes.
+    This was the one tool in the package that posted to the server's HTTP
+    API itself: the same server, but outside the routing every other call
+    takes.
     """
     from best_engine_ai_helper.llm import chat
 
-    return str(chat(prompt, model=model, engine=ollama_engine(model))).strip()
+    return str(chat(prompt, model=model, engine=server_engine(model))).strip()
 
 
 def ai_caption_latex(latex_src: str, lang: str, model: str) -> str | None:
@@ -453,7 +454,7 @@ def lint_file(
     if ai:
         if not HAVE_AI:
             ai_notes.append(
-                "(--ai requested but `_ollama.py` or the prompts are not importable; skipped)"
+                "(--ai requested but `_server.py` or the prompts are not importable; skipped)"
             )
         else:
             model = ai_model or pick_default_model()
@@ -507,7 +508,7 @@ def gather_targets(target: Path) -> list[Path]:
     "sprezzature-publish-lint",
     help="Lint Markdown — heading order, code-fence languages, image alt, "
     "local links and LaTeX delimiter balance. Reports each Mermaid block "
-    "(MMD001). Optionally asks Ollama for LaTeX caption suggestions.",
+    "(MMD001). Optionally asks a model for LaTeX caption suggestions.",
     epilog=(
         "\b\n"
         "Examples:\n"
@@ -534,7 +535,7 @@ def gather_targets(target: Path) -> list[Path]:
 @click.option(
     "--ai",
     is_flag=True,
-    help="Ask the local Ollama daemon for LaTeX captions. Read-only — never mutates the source.",
+    help="Ask the configured OpenAI-compatible server for LaTeX captions. Read-only — never mutates the source.",
 )
 @click.option(
     "--ai-lang",
@@ -546,7 +547,7 @@ def gather_targets(target: Path) -> list[Path]:
     "--ai-model",
     "ai_model",
     default="",
-    help="Override the Ollama model tag. Default: qwen3-vl:8b.",
+    help="Override the model id. Default: BEST_LLM_TEXT, or the server's only model.",
 )
 def _cli(**options: Any) -> int:
     """Click command body: the flags arrive as keywords, the work is :func:`_run`."""

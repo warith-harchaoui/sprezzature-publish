@@ -109,7 +109,7 @@ class TestTheTwoRoutesAgree:
         ("name", "source"),
         [
             ("emphasis", "Some **bold** and *em* and _under_ and ~~struck~~ words."),
-            ("emphasis across a code span", "One **model: `qwen3-vl:8b`** exactly."),
+            ("emphasis across a code span", "One **model: `mistral-5-nano`** exactly."),
             ("emphasis inside a link", "A [*linked phrase*](https://example.com) here."),
             ("code span with asterisks", "The pattern `a*b*c` matters."),
             ("double-backtick code span", "Call ``dialog.showModal()`` first."),

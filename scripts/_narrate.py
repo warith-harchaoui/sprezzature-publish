@@ -412,7 +412,7 @@ def _strip_inline(text: str) -> str:
       "run ``release.sh <version>``" became "run release dot s h".
 
     Masking rather than splitting, because emphasis legitimately *spans* a
-    code span -- ``**one model: `qwen3-vl:8b`**`` is one bold phrase -- and
+    code span -- ``**one model: `mistral-5-nano`**`` is one bold phrase -- and
     stripping each side of the span on its own leaves both halves of the
     ``**`` pair behind.
     """
@@ -763,9 +763,9 @@ def apply_pronunciation(
     ]
 
 
-# ── LLM enrichment (Ollama, optional) ──────────────────────────────────────
+# ── LLM enrichment (optional) ──────────────────────────────────────────────
 
-#: System prompt for the Ollama emotion classifier. Returns strict JSON
+#: System prompt for the emotion classifier. Returns strict JSON
 #: per segment; the orchestrator validates and clamps the result before
 #: it reaches the engine. Loaded from prompts/narration_emotion.yaml, NOT
 #: inlined — LLM prompts, like GUI strings, live in a YAML catalog per the
@@ -803,7 +803,7 @@ def merge_llm_hint(seg: Segment, hint: dict[str, Any]) -> Segment:
     seg : Segment
         Segment with structural defaults already filled in.
     hint : dict
-        Parsed JSON returned by Ollama. Any subset of segment keys.
+        Parsed JSON returned by the model. Any subset of segment keys.
 
     Returns
     -------

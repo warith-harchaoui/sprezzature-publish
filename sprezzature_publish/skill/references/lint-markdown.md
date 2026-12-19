@@ -12,8 +12,8 @@ sites and by anyone consuming the sprezzature skills. Three jobs:
 3. Report every **Mermaid block** (`MMD001`). Nothing here draws one: redraw
    the diagram with `sprezzature-figures render flowchart` and embed the SVG.
 
-The static rules never reach the network, and `--ai` talks to a local Ollama
-only.
+The static rules never reach the network. `--ai` talks only to the model
+server `BEST_LLM_BASE_URL` names.
 
 ## Quick start
 
@@ -76,7 +76,7 @@ validates structure only:
 
 ## AI-assisted suggestions (optional)
 
-When `--ai` is set and a local Ollama daemon is reachable, the script
+When `--ai` is set and the model server answers, the script
 also:
 
 - Drafts a **plain-language caption** for each LaTeX display block (one

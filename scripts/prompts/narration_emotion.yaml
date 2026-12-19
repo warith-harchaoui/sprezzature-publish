@@ -1,7 +1,7 @@
 # Narration-emotion system prompt
 #
 # Used by: sprezzature-publish/scripts/_narrate.py (LLM_SYSTEM_PROMPT), consumed by
-# narrate_post.py as the Ollama "system" message for the emotion classifier.
+# narrate_post.py as the "system" message for the emotion classifier.
 #
 # Lives here, not inline in Python, per the sprezzature-* i18n rule: LLM prompts —
 # like GUI strings — belong in a YAML catalog, never hardcoded in code. This is

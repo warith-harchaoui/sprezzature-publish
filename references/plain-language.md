@@ -1,6 +1,6 @@
 # Plain-language rewriter: `plain_language.py`
 
-Rewrite any UI copy at a target reading level with a local model, `qwen3-vl:8b`, called through `best-engine-ai-helper` and served by the Ollama at `OLLAMA_URL`. Keeps the meaning verbatim; strips jargon and marketing voice.
+Rewrite any UI copy at a target reading level with a local model, called through `best-engine-ai-helper` on the server `BEST_LLM_BASE_URL` names. Any server that speaks the OpenAI API will do. Keeps the meaning verbatim; strips jargon and marketing voice.
 
 ## Why it matters
 
@@ -9,16 +9,16 @@ Cognitive accessibility is the WCAG criterion almost nobody ships. The relevant 
 - WCAG SC 2.4.5 (Multiple ways).
 - WCAG Understanding 3.1.5: Reading Level.
 
-Users who benefit beyond cognitive disabilities: second-language readers, anyone reading under stress (medical sites, financial sites, government UIs), and screen-reader users whose focus is already split. The rewrite is cheap to add because the model runs locally, and it is the same Ollama setup the meta tags and the FAQ drafts already use.
+Beyond people with cognitive disabilities, the rewrite helps second-language readers, anyone under stress (on medical or financial sites, in government UIs) and screen-reader users whose focus is already split. It costs little to add: the model runs locally, on the same server as the meta tags and the FAQ drafts.
 
 ## Install
 
-The rewriter is in the base install. It needs an Ollama daemon and the one model every tool here asks for, `qwen3-vl:8b`:
+The rewriter is in the base install. It needs one model on a server that answers `POST /v1/chat/completions`: llama.cpp's `llama-server`, vLLM, LM Studio or Ollama. A server that holds a single model needs no other setting. With several, `BEST_LLM_TEXT` names the one to use.
 
 ```bash
 pip install sprezzature-publish
-ollama serve &
-ollama pull qwen3-vl:8b
+llama-server -m model.gguf --port 8080 &
+export BEST_LLM_BASE_URL=http://localhost:8080
 ```
 
 ## Run
@@ -94,7 +94,7 @@ simple = rewrite(
 | Output stays nearly identical | Source is already plain | Expected; no action needed. |
 | Names get translated | `--preserve` not set | Add the names to `--preserve`. |
 | Wrong language out | `--lang` mismatched the source | Set `--lang` explicitly. |
-| `Cannot reach Ollama at http://localhost:11434` | Daemon not running | `ollama serve` or re-run the installer. |
+| `Cannot reach the OpenAI-compatible server at …` | No server at that address | Start one, or point `BEST_LLM_BASE_URL` at the one you run. |
 
 ## Checklist
 
