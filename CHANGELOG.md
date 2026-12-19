@@ -8,6 +8,11 @@ versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [1.10.0] — 2026-12-19
 
+### Fixed
+
+- **Every model call asks for `mistral-5-nano` when nobody named a model.** `pick_default_model` fell back on best-engine-ai-helper's own default, chosen for any user of that package. It now resolves through `_server.named_model`: `BEST_LLM_TEXT` or `BEST_LLM_VISION` (environment, then saved selection), else `mistral-5-nano`.
+- The capped-extra table reads best-engine-ai-helper 1.14.1, the new floor.
+
 ### Changed
 
 - **`meta`, `plain`, `faq`, `lint --ai` and `narrate --ai-hints` need only an
@@ -16,7 +21,7 @@ versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `scripts/_server.py` replaces `_ollama.py`, which stays as an alias.
 - **Mistral 5 Nano is the suite's one local model** (`mistral-5-nano`), decided by Warith HARCHAOUI on
   2026-12-19; `qwen3-vl:8b` is no longer named anywhere in the code. Requires
-  `best-engine-ai-helper>=1.14.0`, the first release with its `server` module.
+  `best-engine-ai-helper>=1.14.1`, the first release on PyPI with its `server` module.
 
 ## [1.9.0] — 2026-12-10
 

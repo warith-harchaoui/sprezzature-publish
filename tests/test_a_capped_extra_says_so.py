@@ -150,7 +150,8 @@ CAPPED_ONE_HOP_DOWN: dict[tuple[str, str], tuple[str, str]] = {
     # Re-read off the wheel of the new floor: it names `os-helper<5,>=2.9.0`,
     # and every os-helper wheel on the simple index, 1.4.2 to 4.1.1, is still
     # `<3.14,>=3.10` -- the window is unchanged.
-    ("best-engine-ai-helper", "1.11.0"): ("os-helper<5,>=2.9.0", "<3.14,>=3.10"),
+    # 1.14.1 (2026-12-19, module `server`) names the same os-helper range.
+    ("best-engine-ai-helper", "1.14.1"): ("os-helper<5,>=2.9.0", "<3.14,>=3.10"),
 }
 
 #: The minor versions a capped dependency has to be checked against. 3.14 is

@@ -70,15 +70,40 @@ def server_engine(model: str) -> dict:
 def pick_default_model(kind: str = "text") -> str:
     """Return the model id to send for a ``"text"`` or ``"vision"`` prompt.
 
-    ``OLLAMA_MODEL`` is honoured first as a bare test seam. Otherwise the tag
-    configured in best-engine-ai-helper, swapped for the server's own model
-    when the server holds exactly one (``llama-server -m``), so a single
-    running model works with nothing else set.
+    ``OLLAMA_MODEL`` is honoured first as a bare test seam. Otherwise
+    :func:`named_model`, swapped for the server's own model when the server
+    holds exactly one (``llama-server -m``), so a single running model works
+    with nothing else set.
     """
     if seam := os.environ.get("OLLAMA_MODEL"):
         return seam
-    wanted = _config.vision_model() if kind == "vision" else _config.text_model()
-    return _server.pick_model(wanted, _server.served_models(server_url()))
+    return _server.pick_model(named_model(kind), _server.served_models(server_url()))
+
+
+#: The suite's local model, used when nobody named one.
+DEFAULT_MODEL: str = "mistral-5-nano"
+
+
+def named_model(kind: str = "text") -> str:
+    """Return the tag the user named for ``kind``, else :data:`DEFAULT_MODEL`.
+
+    ``BEST_LLM_TEXT`` or ``BEST_LLM_VISION`` (legacy ``SPREZZATURE_LLM_*``),
+    from the environment, then from the selection best-engine-ai-helper saved.
+    Its built-in default is skipped on purpose: that one is chosen for any
+    user of the package (an Ollama model), while this suite runs on
+    ``mistral-5-nano``.
+    """
+    stem = "VISION" if kind == "vision" else "TEXT"
+    keys = (f"BEST_LLM_{stem}", f"SPREZZATURE_LLM_{stem}")
+    for key in keys:
+        if value := os.environ.get(key, "").strip():
+            return value
+    saved = _config.load_config()
+    for key in keys:
+        value = saved.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return DEFAULT_MODEL
 
 
 def unreachable_hint(model: str, error: object | None = None) -> str:

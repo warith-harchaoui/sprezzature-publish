@@ -125,3 +125,30 @@ def test_narration_hints_resolve_the_model_when_they_run(monkeypatch) -> None:
     assert out[0]["pace"] == "slow"
     assert post.call_args.kwargs["json"]["model"] == "hint-model"
     _only_chat_completions(post)
+
+
+# ── the model asked for when nobody named one ─────────────────────────────
+
+
+@pytest.mark.parametrize("kind", ["text", "vision"])
+def test_a_blank_machine_asks_for_the_suite_model(
+    kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Not best-engine-ai-helper's own default, which is chosen for any user."""
+    import _server
+    from best_engine_ai_helper import config
+
+    for key in (
+        "OLLAMA_MODEL",
+        "BEST_LLM_TEXT",
+        "BEST_LLM_VISION",
+        "SPREZZATURE_LLM_TEXT",
+        "SPREZZATURE_LLM_VISION",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setattr(config, "load_config", lambda: {})
+    assert _server.named_model(kind) == "mistral-5-nano"
+    monkeypatch.setattr(
+        config, "load_config", lambda: {"BEST_LLM_TEXT": "s", "BEST_LLM_VISION": "s"}
+    )
+    assert _server.named_model(kind) == "s"
