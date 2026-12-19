@@ -189,7 +189,7 @@ When the user gives the skill a goal ("a marketing page for X") or actual page c
 6. **Theme-color**: light and dark hex from the skill's color tokens, matching the page's primary surface.
 7. **Canonical**: absolute URL of this page.
 
-A local AI helper for the description and `og:image:alt` is `sprezzature-publish-meta` (same local model setup as the alt text of `sprezzature-accessibility`, see its `references/alt-text-ai.md`).
+A local AI helper for the description and `og:image:alt` is `sprezzature-publish-meta` (same local model setup as the alt text of `sprezzature-accessibility`, see its [alt-text-ai.md](https://github.com/warith-harchaoui/sprezzature-accessibility/blob/main/references/alt-text-ai.md)).
 
 ## Checklist (before any page ships)
 
