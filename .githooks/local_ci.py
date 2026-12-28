@@ -47,7 +47,9 @@ INSTALL_LINE = re.compile(r"^(sudo\s+)?(python\d*(\.\d+)?\s+-m\s+)?(pip|uv\s+pip
 
 
 def git(*args: str, cwd: Path) -> str:
-    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+    return subprocess.run(
+        ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
+    ).stdout.strip()
 
 
 def is_install(script: str) -> bool:
@@ -85,7 +87,10 @@ def run_step(name: str, script: str, cwd: Path, env: dict[str, str]) -> bool:
     print(f"[local-ci] {name}", flush=True)
     started = time.monotonic()
     rc = subprocess.run(["bash", "-eo", "pipefail", "-c", script], cwd=cwd, env=env).returncode
-    print(f"[local-ci]   -> {'ok' if rc == 0 else f'FAILED (exit {rc})'} in {time.monotonic() - started:.0f}s", flush=True)
+    print(
+        f"[local-ci]   -> {'ok' if rc == 0 else f'FAILED (exit {rc})'} in {time.monotonic() - started:.0f}s",
+        flush=True,
+    )
     return rc == 0
 
 
@@ -93,12 +98,22 @@ def fresh_env(base: Path, job_name: str, version: str, env: dict[str, str]) -> d
     venv = base / f"venv-{job_name}"
     subprocess.run(["uv", "venv", "--quiet", "--seed", "--python", version, str(venv)], check=True)
     clean = {k: v for k, v in env.items() if k not in ("PYTHONPATH", "VIRTUAL_ENV", "CONDA_PREFIX")}
-    return {**clean, "VIRTUAL_ENV": str(venv), "PATH": f"{venv / 'bin'}:/usr/bin:/bin:/usr/sbin:/sbin"}
+    return {
+        **clean,
+        "VIRTUAL_ENV": str(venv),
+        "PATH": f"{venv / 'bin'}:/usr/bin:/bin:/usr/sbin:/sbin",
+    }
 
 
-def run_job(job_name: str, job: dict, wt: Path, base: Path, env: dict[str, str], fresh: bool) -> bool:
+def run_job(
+    job_name: str, job: dict, wt: Path, base: Path, env: dict[str, str], fresh: bool
+) -> bool:
     job_env = fresh_env(base, job_name, python_version_of(job), env) if fresh else env
-    where = f"fresh Python {python_version_of(job)}" if fresh else f"this machine's Python {sys.version.split()[0]}"
+    where = (
+        f"fresh Python {python_version_of(job)}"
+        if fresh
+        else f"this machine's Python {sys.version.split()[0]}"
+    )
     print(f"[local-ci] job {job_name} ({where})", flush=True)
     for i, step in enumerate(job.get("steps", []), 1):
         script = step.get("run")
@@ -108,7 +123,9 @@ def run_job(job_name: str, job: dict, wt: Path, base: Path, env: dict[str, str],
         if not fresh and is_install(script):
             print(f"[local-ci] {name}: install step, skipped (shared environment)")
             continue
-        if not run_step(name, script, wt, {**job_env, "GITHUB_OUTPUT": str(base / f"out-{job_name}-{i}")}):
+        if not run_step(
+            name, script, wt, {**job_env, "GITHUB_OUTPUT": str(base / f"out-{job_name}-{i}")}
+        ):
             return False
     return True
 
@@ -129,8 +146,12 @@ def run_ci(root: Path, sha: str) -> bool:
                 worktrees.append((sib, base / name))
                 paths.append(str(base / name))
         exe_dir = str(Path(sys.executable).parent)
-        env = {**os.environ, "CI": "true", "PYTHONPATH": os.pathsep.join(paths),
-               "PATH": f"{exe_dir}:{os.environ.get('PATH', '')}"}
+        env = {
+            **os.environ,
+            "CI": "true",
+            "PYTHONPATH": os.pathsep.join(paths),
+            "PATH": f"{exe_dir}:{os.environ.get('PATH', '')}",
+        }
         workflow = yaml.safe_load((wt / WORKFLOW).read_text())
         print(f"[local-ci] {root.name} at {sha[:8]}, worktree {wt}", flush=True)
         for job_name, job in workflow["jobs"].items():
@@ -141,7 +162,9 @@ def run_ci(root: Path, sha: str) -> bool:
         return True
     finally:
         for repo, path in worktrees:
-            subprocess.run(["git", "worktree", "remove", "--force", str(path)], cwd=repo, capture_output=True)
+            subprocess.run(
+                ["git", "worktree", "remove", "--force", str(path)], cwd=repo, capture_output=True
+            )
         shutil.rmtree(base, ignore_errors=True)
 
 
