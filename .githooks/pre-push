@@ -1,68 +1,25 @@
 #!/usr/bin/env bash
-# Pre-push gate: block the push on a lint, type or test failure, so a red local
-# state never reaches CI. The steps mirror this repository's own workflow, in
-# the same order, so "the hook passed" and "CI will pass" mean the same thing.
+# Pre-push gate: the local CI of this repository. GitHub Actions is not used
+# (decided 2026-12-27), so .githooks/local_ci.py replays the `run:` steps of
+# .github/workflows/ci.yml on each pushed commit, in a detached worktree, and
+# the push goes through only when every job is green.
 #
-# Added 2026-10-19, two and a half weeks after the other eight repositories got
-# theirs. The split that gave each brick its own repository gave six of them a
-# hook and a mypy.ini and missed this one — so it pushed without checking
-# anything, and nobody noticed, because nothing was checking. The errors found
-# on the first run were almost all the gate's own absence.
-#
-# One-time setup per clone (the repo config already does it here):
-#   git config core.hooksPath .githooks
-# Bypass, rare and deliberate only:
-#   git push --no-verify
+# One-time setup per clone: git config core.hooksPath .githooks
+# Bypass, rare and deliberate only: git push --no-verify
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-echo "[pre-push] ruff..."
-ruff check . || { echo "[pre-push] ruff failed - push aborted."; exit 1; }
+# The first interpreter that has pytest and PyYAML runs the CI: on 2026-12-26
+# `python3` here was a bare Homebrew 3.15 and a push was refused for a fault of
+# the machine, not of the code.
+py=""
+for cand in "${PYTHON:-}" python python3; do
+    [[ -n "$cand" ]] || continue
+    if command -v "$cand" >/dev/null 2>&1 && "$cand" -c "import pytest, yaml" >/dev/null 2>&1; then
+        py="$cand"
+        break
+    fi
+done
+[[ -n "$py" ]] || { echo "[pre-push] no Python with pytest and PyYAML on PATH - push aborted."; exit 1; }
 
-# mypy, with one known condition tolerated and nothing else.
-#
-# numpy >= 2.3 ships stubs written with PEP 695 `type` statements, which mypy
-# accepts only from python_version 3.12; mypy.ini pins 3.10 on purpose, to
-# keep checking against the oldest Python this package supports. numpy is not
-# imported here -- it arrives through pydantic's type graph -- so on a machine
-# that happens to have it, mypy stops inside that stub having checked none of
-# our code. CI installs no numpy and is green. The long form is in mypy.ini.
-#
-# Aborting on it made this hook unpassable on any developer machine with numpy
-# installed, which is most of them. An unpassable hook teaches `--no-verify`,
-# and that skips ruff and the tests as well, so the gate was costing more than
-# it caught.
-#
-# The rule is the narrow one: tolerate a failure only when every error mypy
-# reported lies outside this repository. In-repo errors are relative paths and
-# third-party ones are absolute, so one error in our own files still stops the
-# push -- as does a failure that reports no errors at all, which is a mypy
-# that broke rather than a stub that did.
-mypy_gate() {
-  local out errs rc=0
-  out=$(mypy "$@" 2>&1) || rc=$?
-  [ "$rc" -eq 0 ] && return 0
-  errs=$(printf '%s\n' "$out" | grep ': error:' || true)
-  if [ -z "$errs" ] || printf '%s\n' "$errs" | grep -qv '^/'; then
-    printf '%s\n' "$out"
-    return 1
-  fi
-  echo "[pre-push] mypy stopped inside a third-party stub having checked none"
-  echo "           of this package, and reported nothing in our own files."
-  echo "           Known condition, see mypy.ini. Treated as a skip, not a pass."
-  return 0
-}
-
-echo "[pre-push] mypy..."
-mypy_gate sprezzature_publish && mypy_gate scripts || { echo "[pre-push] mypy failed - push aborted."; exit 1; }
-
-# `-m eval` is excluded from the default run (see pytest.ini), so a syntax
-# error in one of those files is invisible until somebody asks for them by
-# name — which is to say, months later. Collecting them costs a second.
-echo "[pre-push] eval suite collects..."
-python3 -m pytest -m eval --collect-only -q || { echo "[pre-push] eval suite collects failed - push aborted."; exit 1; }
-
-echo "[pre-push] pytest..."
-python3 -m pytest -q || { echo "[pre-push] pytest failed - push aborted."; exit 1; }
-
-echo "[pre-push] all green - pushing."
+exec "$py" .githooks/local_ci.py
