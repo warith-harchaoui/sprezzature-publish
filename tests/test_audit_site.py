@@ -287,7 +287,7 @@ class TestIcons:
         """The signature failure of this package: ``favicons`` wrote
         ``head.html``, and nobody ever pasted it into a page."""
         site = self._site_with_snippet(capsys)
-        au.main([str(site), "--base-url", "https://example.com", "--format", "json"])
+        au.main([str(site), "--base-url", "https://example.com", "--json"])
         assert "SITE112" in capsys.readouterr().out
 
     def test_no_icon_set_at_all_is_one_finding_not_nine(self, site: Path):

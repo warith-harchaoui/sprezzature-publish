@@ -4,7 +4,37 @@ All notable changes to `sprezzature-publish` are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.11.0] — unreleased
+
+### Changed (breaking)
+
+The command lines follow the suite's CLI contract (lot 7, 2026-12-28), which
+bumps the version to 1.11.0.
+
+- **`--json` replaces `--format json`** on `sprezzature-publish-lint`,
+  `-audit`, `-cta` and `-findable`; `sprezzature-publish-faq` keeps
+  `--format markdown|html` for its section and takes `--json` for JSON.
+  Every JSON output is one envelope, `{"ok": true, "data": <result>,
+  "error": null}`. The bare array or object of 1.10 now sits under `data`.
+  `--format json` is refused with a message that names `--json`.
+- **`sprezzature-publish-meta` and `narrate --ai-hints-only`** print their
+  JSON inside the same envelope.
+- **Exit codes.** The audits (`lint`, `audit`, `cta`, `faq`, `findable`)
+  keep 0 for clean, 1 for errors found and 2 when they cannot run. That
+  last case now prints one `Error: <type>: <message>` line on stderr, plus
+  a failed envelope (`{"ok": false, "data": null, "error": {"type",
+  "message"}}`) under `--json`. `meta` exits 1 when the model cannot be
+  reached (it was 2). `narrate` exits 1 when its engine is not installed
+  (it was 2).
+- **Standard output carries the result alone.** `indexes`, `changelog` and
+  `icons` write their `→ Wrote` lines on stderr. `audit --fix` lists the
+  repaired files on stderr. The audit's routing note, the CTA prompts and
+  the "No ctas.yaml yet" hint go to stderr. `narrate` keeps its `OK` line
+  on stdout and sends the `ear:` and `takes:` details to stderr.
+- **A failure from outside the code** (`OSError`, `ValueError`,
+  `ImportError`, `RuntimeError`) prints one `Error:` line on every command
+  instead of a traceback; Ctrl-C exits 130; any other exception keeps its
+  traceback.
 
 ## [1.10.0] — 2026-12-19
 

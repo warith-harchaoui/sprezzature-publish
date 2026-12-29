@@ -214,8 +214,10 @@ def test_the_cli_reports_json_and_fails_on_errors(tmp_path, capsys):
         "secondary: [{label: About Acme, url: /index.html}]\n",
         encoding="utf-8",
     )
-    assert fd.main([str(tmp_path), "--format", "json"]) == 1
-    data = json.loads(capsys.readouterr().out)
+    assert fd.main([str(tmp_path), "--json"]) == 1
+    envelope = json.loads(capsys.readouterr().out)
+    assert envelope["ok"] is True and envelope["error"] is None
+    data = envelope["data"]
     assert data["money_pages"] == ["index.html"]
     assert any(
         f["rule"] == "FIND002" and f["goals"] == ["seo", "geo", "aeo"] for f in data["findings"]

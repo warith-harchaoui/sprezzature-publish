@@ -147,11 +147,11 @@ structural defaults: a missing server never crashes the pipeline.
 ```bash
 sprezzature-publish-narrate \
     --ai-hints --ai-hints-only \
-    posts/2026-06-21-hello.md | jq
+    posts/2026-06-21-hello.md | jq .data
 ```
 
-This prints the segment list with merged hints and exits without
-invoking the TTS engine; useful for reviewing the LLM's calls when
+This prints the segment list with merged hints, under `data` in one JSON
+envelope, then exits without invoking the TTS (text-to-speech) engine; useful for reviewing the LLM's calls when
 the narration sounds off.
 
 ## Following the narration on the page (read-along)

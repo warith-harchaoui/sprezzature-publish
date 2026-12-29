@@ -239,9 +239,11 @@ class TestMain:
             rc = meta.main()
         assert rc == 0
 
-        # Stdout carries the JSON object with the canonical URL added.
+        # Stdout carries one envelope whose data is the object, canonical URL added.
         captured = capsys.readouterr()
-        parsed = json.loads(captured.out)
+        envelope = json.loads(captured.out)
+        assert envelope["ok"] is True and envelope["error"] is None
+        parsed = envelope["data"]
         assert parsed["title"] == "Demo title"
         assert parsed["canonical"] == "https://example.com/demo"
 
@@ -261,7 +263,8 @@ class TestMain:
             rc = meta.main()
         assert rc == 1
 
-    def test_connection_error_returns_two(self, fresh_cache, tmp_path, monkeypatch):
+    def test_connection_error_returns_one(self, fresh_cache, tmp_path, monkeypatch, capsys):
+        """An unreachable model is an anticipated failure: exit 1 since lot 7 (was 2)."""
         import requests as real_requests
 
         html_path = tmp_path / "page.html"
@@ -269,4 +272,6 @@ class TestMain:
         monkeypatch.setattr(sys, "argv", ["meta", str(html_path), "--lang", "en"])
         with patch("requests.post", side_effect=real_requests.exceptions.ConnectionError()):
             rc = meta.main()
-        assert rc == 2
+        assert rc == 1
+        envelope = json.loads(capsys.readouterr().out)
+        assert envelope["ok"] is False and envelope["error"]["type"] == "RuntimeError"

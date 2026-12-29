@@ -53,7 +53,10 @@ Exit code
 ---------
 * 0 — no errors.
 * 1 — a declared CTA appears on no page (``CTA001``).
-* 2 — nothing to read.
+* 2 — nothing to read: one ``Error:`` line on stderr.
+
+``--json`` prints one envelope, ``{"ok": true, "data": {"candidates",
+"declared", "money_pages", "findings"}, "error": null}``.
 
 Author
 ------
@@ -81,6 +84,9 @@ from _click import run_command, sprezzature_command  # noqa: E402
 from _content import Actionable, PageContent, decode_href, read_site  # noqa: E402
 from _mdtext import load_yaml  # noqa: E402
 from audit_site import ERROR, WARNING, Finding, render_json  # noqa: E402
+
+from sprezzature_publish._contract import FormatChoice, guard, wants_json  # noqa: E402
+from sprezzature_publish._envelope import emit  # noqa: E402
 
 # ── Stages, and the destinations that name them ────────────────────────────
 
@@ -871,39 +877,44 @@ def ask_plan(candidates: list[Candidate], *, top: int = 8) -> CtaPlan:
     the site does not offer the CTA yet — which is a finding in itself.
     """
     shown = candidates[:top]
-    click.echo("Calls to action found on the site, best first:\n")
+    click.echo("Calls to action found on the site, best first:\n", err=True)
     for i, c in enumerate(shown, 1):
-        click.echo(f"  {i}. {c.label}  →  {c.url}  [{c.stage}, {len(c.pages)} page(s)]")
-    click.echo("")
+        click.echo(f"  {i}. {c.label}  →  {c.url}  [{c.stage}, {len(c.pages)} page(s)]", err=True)
+    click.echo("", err=True)
 
     def pick(prompt: str, default: str) -> CtaSpec | None:
-        answer = click.prompt(prompt, default=default, show_default=bool(default)).strip()
+        answer = click.prompt(
+            prompt, default=default, show_default=bool(default), err=True
+        ).strip()
         if not answer or answer == "-":
             return None
         if answer.isdigit() and 1 <= int(answer) <= len(shown):
             c = shown[int(answer) - 1]
-            label = click.prompt("  label", default=c.label)
+            label = click.prompt("  label", default=c.label, err=True)
             return CtaSpec(label, c.url, "", c.stage)
-        label = click.prompt("  label")
+        label = click.prompt("  label", err=True)
         return CtaSpec(label, answer, "", classify(normalize(answer))[1])
 
     primary = pick("Primary CTA (number, or a URL / install command)", "1" if shown else "")
     if primary is None:
         return CtaPlan()
     primary.primary = True
-    primary.audience = click.prompt("  who is it for", default="").strip()
+    primary.audience = click.prompt("  who is it for", default="", err=True).strip()
     ctas = [primary]
     raw = click.prompt(
         "Secondary CTAs (numbers separated by commas, '-' for none)",
         default="-",
+        err=True,
     ).strip()
     for token in re.split(r"[,\s]+", raw):
         if token.isdigit() and 1 <= int(token) <= len(shown):
             c = shown[int(token) - 1]
             if c.url != primary.url:
                 ctas.append(CtaSpec(c.label, c.url, "", c.stage))
-    offer = click.prompt("In one sentence, what is offered", default="").strip()
-    organization = click.prompt("The one name of the organisation or product", default="").strip()
+    offer = click.prompt("In one sentence, what is offered", default="", err=True).strip()
+    organization = click.prompt(
+        "The one name of the organisation or product", default="", err=True
+    ).strip()
     return CtaPlan(offer=offer, organization=organization, ctas=ctas)
 
 
@@ -958,7 +969,7 @@ def render_findings(findings: list[Finding], per_rule: int = 8) -> str:
     """Findings as text, at most ``per_rule`` lines per rule.
 
     A site of a thousand pages raises the same warning on hundreds of them;
-    the full list is what ``--format json`` is for.
+    the full list is what ``--json`` is for.
     """
     lines: list[str] = []
     shown: Counter[str] = Counter()
@@ -972,7 +983,7 @@ def render_findings(findings: list[Finding], per_rule: int = 8) -> str:
         if f.remedy:
             lines.append(f"    → {f.remedy}")
         if shown[f.rule] == per_rule and total[f.rule] > per_rule:
-            lines.append(f"    … and {total[f.rule] - per_rule} more {f.rule} (--format json)")
+            lines.append(f"    … and {total[f.rule] - per_rule} more {f.rule} (--json)")
     return "\n".join(lines)
 
 
@@ -992,7 +1003,7 @@ def render_findings(findings: list[Finding], per_rule: int = 8) -> str:
         "  sprezzature-publish-cta site/                    # detect, then ask\n"
         "  sprezzature-publish-cta site/ --write ctas.yaml --no-ask\n"
         "  sprezzature-publish-cta site/ --ctas ctas.yaml   # audit the pages\n"
-        "  sprezzature-publish-cta site/ --format json\n"
+        "  sprezzature-publish-cta site/ --json\n"
     ),
 )
 @click.argument("target", type=click.Path(exists=True, path_type=Path))
@@ -1016,12 +1027,14 @@ def render_findings(findings: list[Finding], per_rule: int = 8) -> str:
     help="Ask for the CTAs when none are declared. Default: ask when the terminal is interactive.",
 )
 @click.option("--top", default=8, show_default=True, help="Candidates to list.")
+@click.option("--json", "as_json", is_flag=True, help="Print the result as one JSON envelope.")
 @click.option(
     "--format",
     "fmt",
-    type=click.Choice(["text", "json"]),
+    type=FormatChoice(["text"]),
     default="text",
-    help="Output format. Default: text.",
+    hidden=True,
+    help="Kept for `--format text`; JSON is --json.",
 )
 def cli(
     target: Path,
@@ -1029,20 +1042,21 @@ def cli(
     write_path: Path | None,
     ask: bool | None,
     top: int,
+    as_json: bool,
     fmt: str,
 ) -> int:
     """Detect, ask, and audit the site's calls to action."""
+    del fmt  # text is the only shape --format still names
     pages = read_site(target)
     if not pages:
-        click.echo(f"sprezzature-publish-cta: nothing to read under {target}", err=True)
-        return 2
+        raise ValueError(f"nothing to read under {target}")
     candidates = detect_ctas(pages)
 
     site = target if target.is_dir() else target.parent
     path = ctas_path or (site / "ctas.yaml")
     plan: CtaPlan | None = load_ctas(path) if path.is_file() else None
     if plan is None:
-        interactive = sys.stdin.isatty() and fmt == "text"
+        interactive = sys.stdin.isatty() and not as_json
         if ask if ask is not None else interactive:
             plan = ask_plan(candidates, top=top)
         elif write_path:
@@ -1052,25 +1066,22 @@ def cli(
             click.echo(f"→ Wrote {write_path} — review it: the file wins over detection.", err=True)
 
     findings = audit_ctas(pages, plan) if plan and plan.ctas else []
-    if fmt == "json":
-        click.echo(
-            json.dumps(
-                {
-                    "candidates": [asdict(c) for c in candidates[:top]],
-                    "declared": [asdict(c) for c in plan.ctas] if plan else [],
-                    "money_pages": money_pages(pages, plan) if plan else [],
-                    "findings": json.loads(render_json(findings)),
-                },
-                indent=2,
-                ensure_ascii=False,
-            )
+    if as_json:
+        emit(
+            {
+                "candidates": [asdict(c) for c in candidates[:top]],
+                "declared": [asdict(c) for c in plan.ctas] if plan else [],
+                "money_pages": money_pages(pages, plan) if plan else [],
+                "findings": json.loads(render_json(findings)),
+            }
         )
     else:
         click.echo(render_candidates(candidates, top))
         if plan is None:
             click.echo(
                 "\nNo ctas.yaml yet. Run again in a terminal to be asked, or pass "
-                "--write ctas.yaml --no-ask for a draft to edit."
+                "--write ctas.yaml --no-ask for a draft to edit.",
+                err=True,
             )
         elif findings:
             click.echo("\n" + render_findings(findings))
@@ -1080,8 +1091,8 @@ def cli(
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entry point; returns a process exit code."""
-    return run_command(cli, argv)
+    """CLI entry point; returns a process exit code (2 when there is nothing to read)."""
+    return guard(lambda: run_command(cli, argv), as_json=wants_json(argv), failure_exit=2)
 
 
 if __name__ == "__main__":

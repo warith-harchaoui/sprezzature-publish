@@ -150,6 +150,9 @@ from _narrate import (  # noqa: E402
 from _prompts import render as render_prompt  # noqa: E402
 from _speech_text import MathNarrator, speakable  # noqa: E402
 
+from sprezzature_publish._contract import guard, wants_json  # noqa: E402
+from sprezzature_publish._envelope import emit  # noqa: E402
+
 # ── Module-level configuration ──────────────────────────────────────────────
 
 #: Suffixes read as HTML rather than Markdown. A page already rendered has
@@ -778,14 +781,14 @@ def parse_args(argv: list[str] | None = None) -> SimpleNamespace:
 
 def main(argv: list[str] | None = None) -> int:
     """CLI entrypoint. Returns ``0`` on success."""
-    return run_command(_cli, argv)
+    as_json = wants_json(argv) or "--ai-hints-only" in (sys.argv[1:] if argv is None else argv)
+    return guard(lambda: run_command(_cli, argv), as_json=as_json)
 
 
 def _run(args: SimpleNamespace) -> int:
     """Narrate the post the parsed flags name; return the exit code."""
     if not args.post.is_file():
-        print(f"FAIL post not found: {args.post}", file=sys.stderr)
-        return 1
+        raise FileNotFoundError(f"post not found: {args.post}")
 
     # Which engine reads this page is `speaker-helper`'s decision, asked here
     # rather than answered here.
@@ -816,15 +819,13 @@ def _run(args: SimpleNamespace) -> int:
             args.engine = route(
                 RouteRequest(condition="offline", language=args.lang or "en")
             ).engine
-        except ImportError:
-            print(
-                "FAIL speaker-helper is not installed, so there is nothing to "
-                "ask which voice should read this.\n"
-                "  Install: pip install sprezzature-audio\n"
-                "  Or name one yourself: --engine chatterbox",
-                file=sys.stderr,
-            )
-            return 1
+        except ImportError as exc:
+            raise ImportError(
+                "speaker-helper is not installed, so there is nothing to ask "
+                "which voice should read this. Install it with "
+                "`pip install sprezzature-audio`, or name one yourself: "
+                "--engine chatterbox"
+            ) from exc
         if args.engine not in ENGINES:
             # The router's catalogue lives in another package and can grow
             # without this one being touched. Left unchecked, an engine this
@@ -832,14 +833,11 @@ def _run(args: SimpleNamespace) -> int:
             # which would then name an extra that does not exist -- a reader
             # following `pip install 'sprezzature-audio[narrate-<new>]'` to a
             # dead end, told nothing about where the name came from.
-            print(
-                f"FAIL speaker-helper routed to '{args.engine}', which this "
-                f"orchestrator has no wrapper for.\n"
-                f"  It dispatches to: {', '.join(ENGINES)}\n"
-                f"  Name one yourself: --engine {ENGINES[0]}",
-                file=sys.stderr,
+            raise ValueError(
+                f"speaker-helper routed to '{args.engine}', which this "
+                f"orchestrator has no wrapper for. It dispatches to "
+                f"{', '.join(ENGINES)}; name one yourself with --engine {ENGINES[0]}"
             )
-            return 1
         print(f"engine: {args.engine} (speaker-helper, offline)", file=sys.stderr)
 
     source: str = args.post.read_text(encoding="utf-8")
@@ -875,8 +873,7 @@ def _run(args: SimpleNamespace) -> int:
                     seg["emotion"] = tone
         spoken_segments = None
     if not segments:
-        print(f"FAIL post is empty (no narrate-able segments): {args.post}", file=sys.stderr)
-        return 1
+        raise ValueError(f"post is empty (no narrate-able segments): {args.post}")
 
     # Pronunciation overrides are loaded here but applied to the SPOKEN
     # string only, further down. Applying them to the segments rewrote the
@@ -890,7 +887,7 @@ def _run(args: SimpleNamespace) -> int:
         segments = enrich_with_llm(segments)
 
     if args.ai_hints_only:
-        print(json.dumps(segments, indent=2, ensure_ascii=False))
+        emit(segments)
         return 0
 
     # Split into sentences only now, and the order is deliberate. The model
@@ -1009,13 +1006,11 @@ def _run(args: SimpleNamespace) -> int:
         # resolved to nothing, which is the worst shape for an install hint:
         # the reader follows it, gets "no such file", and cannot tell whether
         # they are in the wrong directory or reading a stale message.
-        print(
-            f"FAIL engine '{args.engine}' is not installed.\n"
-            f"  Install: pip install 'sprezzature-audio[narrate-{args.engine}]'\n"
-            f"  Then run: sprezzature-audio-install-voice --engine {args.engine}",
-            file=sys.stderr,
+        raise RuntimeError(
+            f"engine '{args.engine}' is not installed. Install it with "
+            f"`pip install 'sprezzature-audio[narrate-{args.engine}]'`, then run "
+            f"`sprezzature-audio-install-voice --engine {args.engine}`"
         )
-        return 2
 
     started: float = time.monotonic()
     result: dict[str, Any] = run_engine(
@@ -1061,15 +1056,17 @@ def _run(args: SimpleNamespace) -> int:
         print(
             f"   ear: {heard.get('words', 0)} word(s) checked {heard.get('verdicts', {})}, "
             f"still wrong: {', '.join(heard.get('still_wrong') or []) or 'none'} "
-            f"→ {heard.get('report')}"
+            f"→ {heard.get('report')}",
+            file=sys.stderr,
         )
     elif heard:
-        print(f"   ear: skipped ({heard.get('reason')})")
+        print(f"   ear: skipped ({heard.get('reason')})", file=sys.stderr)
     chosen = result.get("selection")
     if chosen:
         print(
             f"   takes: {chosen['agree']}/{chosen['judged']} judged blocks agree with "
-            f"their text, {chosen['draws']} draws for {chosen['blocks']} blocks"
+            f"their text, {chosen['draws']} draws for {chosen['blocks']} blocks",
+            file=sys.stderr,
         )
     # A page whose language has no voice is read in another one, and that is
     # the kind of thing a log line should not bury: the audio sounds fine,

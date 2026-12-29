@@ -13,8 +13,9 @@ the author reviews and pastes (or pipes into a build step).
 
 Output schema
 -------------
-Every successful run emits a JSON object with these keys (string unless
-otherwise noted):
+Every successful run prints one envelope, ``{"ok": true, "data": <object>,
+"error": null}``, whose ``data`` holds these keys (string unless otherwise
+noted):
 
 * ``title`` — page title, ≤ 60 chars, topic first, brand last separated by " — ".
 * ``description`` — meta description, 120–155 chars, one factual sentence.
@@ -85,6 +86,9 @@ from pathlib import Path
 
 import click
 from _click import run_command, sprezzature_command  # noqa: E402
+
+from sprezzature_publish._contract import guard  # noqa: E402
+from sprezzature_publish._envelope import emit  # noqa: E402
 
 # Every LLM/VLM call across sprezzature-* routes through this one function —
 # no script imports a model client directly. The `engine=` built by
@@ -204,11 +208,10 @@ def _cache_key(goal: str, page_text: str, site_name: str, lang: str, model: str)
 # ── Errors the memoized closure raises ──────────────────────────────────────
 #
 # The heavy call has to sit *inside* the closure for the single-flight to mean
-# anything, and a closure cannot `return 2`. These two carry the exit codes
-# `main` used to produce inline, and they are two classes rather than one so
-# the handler stays as narrow as the code it replaced: an unreachable model is
-# still exit 2, unparseable JSON is still exit 1, and a failure in the cache
-# layer itself is neither and propagates.
+# anything; a closure cannot `return 2`. These two carry the failures out
+# of it. Both are RuntimeErrors, so each ends as one `Error:` line, a failed
+# envelope and exit 1 (lot 7, 2026-12-28; an unreachable model was exit 2
+# before). A failure in the cache layer itself is neither and propagates.
 
 
 class _ModelUnreachable(RuntimeError):
@@ -497,26 +500,27 @@ def _cli(
             cache_dir=CACHE_DIR,
             enabled=not NO_CACHE,
         )
-    except _ModelUnreachable:
-        click.echo(unreachable_hint(resolved_model), err=True)
-        return 2
-    except _UnparseableAnswer as e:
-        click.echo(str(e), err=True)
-        return 1
+    except _ModelUnreachable as exc:
+        # One line plus the failed envelope: stdout is always JSON here.
+        raise RuntimeError(unreachable_hint(resolved_model)) from exc
 
     # The canonical URL is *not* part of the cache key (it does not affect the
     # model's output), so it is layered on at print time — on a hit and on a
     # miss alike, which used to be two branches that had to agree.
     if canonical:
         parsed["canonical"] = canonical
-    json.dump(parsed, sys.stdout, indent=2, ensure_ascii=False)
-    sys.stdout.write("\n")
+    emit(parsed)
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entry point. Delegates to the Click command; see :func:`_cli`."""
-    return run_command(_cli, argv)
+    """CLI entry point. Delegates to the Click command; see :func:`_cli`.
+
+    The command always prints JSON: one envelope on success, a failed one
+    (with one ``Error:`` line on stderr, exit 1) when the model cannot be
+    reached or answers with something that is not JSON.
+    """
+    return guard(lambda: run_command(_cli, argv), as_json=True)
 
 
 if __name__ == "__main__":

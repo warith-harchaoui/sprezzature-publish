@@ -9,7 +9,7 @@ suite.
 
 ```bash
 sprezzature-publish-lint docs/
-sprezzature-publish-lint docs/ --format json
+sprezzature-publish-lint docs/ --json
 sprezzature-publish-lint docs/ --fix
 ```
 
@@ -72,7 +72,7 @@ sprezzature-publish-indexes --root site/ --base-url https://example.com --no-llm
 sprezzature-publish-audit public/ --base-url https://example.com
 sprezzature-publish-audit public/ --base-url https://example.com --dry-run
 sprezzature-publish-audit public/ --base-url https://example.com --fix --lang en
-sprezzature-publish-audit https://example.com/about --format json
+sprezzature-publish-audit https://example.com/about --json
 ```
 
 No Markdown is needed: it reads the emitted HTML, a single page or a live
@@ -104,8 +104,9 @@ sprezzature-publish-meta site/index.html --site-name 'Acme' --lang en
 sprezzature-publish-meta site/index.html --canonical https://example.com/ --no-cache
 ```
 
-Strict JSON on stdout, so the caller decides what to do with it. The model
-runs on the machine; nothing leaves it.
+Strict JSON on stdout, in one envelope (`{"ok": true, "data": <tags>,
+"error": null}`), so the caller decides what to do with it. The model runs on
+the machine; nothing leaves it.
 
 ## Rewrite prose at a reading grade
 

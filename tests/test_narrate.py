@@ -527,8 +527,10 @@ class TestNarratePostCache:
         # outcomes past that point are correct; which one you get is a fact
         # about the machine, not about the cache.
         assert "cache hit" not in proc.stdout
-        assert proc.returncode in (0, 2), proc.stderr
-        if proc.returncode == 2:
+        # An engine that is not installed is an anticipated failure: exit 1
+        # and one `Error:` line since lot 7 (2026-12-28), exit 2 before.
+        assert proc.returncode in (0, 1), proc.stderr
+        if proc.returncode == 1:
             assert "is not installed" in proc.stderr
         else:
             assert "narration.wav" in proc.stdout
@@ -1333,7 +1335,7 @@ def test_tone_sets_the_baseline_emotion_of_every_block(tmp_path, capsys):
     code = narrate_post.main([str(page), "--scope", "article", "--engine", "kokoro",
                               "--tone", "cheerful", "--ai-hints-only"])
     assert code == 0
-    segments = json.loads(capsys.readouterr().out)
+    segments = json.loads(capsys.readouterr().out)["data"]
     assert segments and {s["emotion"] for s in segments} == {"cheerful"}
 
 
@@ -1346,7 +1348,7 @@ def test_without_tone_the_page_stays_neutral(tmp_path, capsys):
     page = tmp_path / "page.html"
     page.write_text("<article><p>Une phrase.</p></article>", encoding="utf-8")
     assert narrate_post.main([str(page), "--scope", "article", "--engine", "kokoro", "--ai-hints-only"]) == 0
-    assert {s["emotion"] for s in json.loads(capsys.readouterr().out)} == {"neutral"}
+    assert {s["emotion"] for s in json.loads(capsys.readouterr().out)["data"]} == {"neutral"}
 
 
 def test_a_french_page_announces_its_quotations_in_french():

@@ -7,6 +7,7 @@ reproducible by anyone without third-party content.
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -36,11 +37,12 @@ def test_lint_public_fixture_runs() -> None:
 
 def test_lint_detects_known_intentional_issues() -> None:
     """The fixture has at least one INFO-level finding (empty alt)."""
-    proc = _run(str(FIXTURE), "--format", "json")
+    proc = _run(str(FIXTURE), "--json")
     assert proc.returncode in (0, 1)
     # Either the JSON contains MD045 or there are no findings — both are
-    # acceptable. We only assert the script ran.
-    assert "[" in proc.stdout or proc.stdout.strip() == "[]"
+    # acceptable. We only assert the script ran, inside one envelope.
+    envelope = json.loads(proc.stdout)
+    assert envelope["ok"] is True and isinstance(envelope["data"], list)
 
 
 def test_link_syntax_in_code_span_is_not_a_broken_link(tmp_path: Path) -> None:

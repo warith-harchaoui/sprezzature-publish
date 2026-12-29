@@ -79,6 +79,8 @@ from typing import Any
 import click  # noqa: E402
 from _click import run_command, sprezzature_command  # noqa: E402
 
+from sprezzature_publish._contract import guard  # noqa: E402
+
 try:
     from PIL import Image
 except ImportError as _exc:  # pragma: no cover - dependency guard
@@ -447,7 +449,12 @@ def main(argv: list[str] | None = None) -> int:
     int
         Process exit code; ``0`` on success, ``2`` on a usage error.
     """
-    return run_command(_cli, argv)
+    return guard(lambda: run_command(_cli, argv), as_json=False)
+
+
+def _note(*parts: object) -> None:
+    """A progress line, on stderr: stdout carries a command's result alone (lot 7)."""
+    print(*parts, file=sys.stderr)
 
 
 def _run(args: SimpleNamespace) -> int:
@@ -509,8 +516,8 @@ def _run(args: SimpleNamespace) -> int:
     write_manifest(args.out, args.name, args.short_name or args.name, args.bg, theme_light)
     write_head_snippet(args.out, theme_light, theme_dark, has_svg=is_svg)
 
-    print(f"→ Wrote favicon set to {args.out}/")
-    print(f"  Paste {args.out}/head.html into your <head>.")
+    _note(f"→ Wrote favicon set to {args.out}/")
+    _note(f"  Paste {args.out}/head.html into your <head>.")
     return 0
 
 

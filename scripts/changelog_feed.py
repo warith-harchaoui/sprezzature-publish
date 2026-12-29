@@ -76,6 +76,8 @@ import click  # noqa: E402
 from _click import run_command, sprezzature_command  # noqa: E402
 from site_indexes import render_atom, render_rss  # noqa: E402
 
+from sprezzature_publish._contract import guard  # noqa: E402
+
 # ── Package registry ─────────────────────────────────────────────────────
 
 #: Directory names (siblings of the hub, one level up) that carry a
@@ -566,7 +568,12 @@ def _cli(**options: Any) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point. Parses every package CHANGELOG.md and writes feed.atom / feed.xml."""
-    return run_command(_cli, argv)
+    return guard(lambda: run_command(_cli, argv), as_json=False)
+
+
+def _note(*parts: object) -> None:
+    """A progress line, on stderr: stdout carries a command's result alone (lot 7)."""
+    print(*parts, file=sys.stderr)
 
 
 def _run(args: SimpleNamespace) -> int:
@@ -585,7 +592,7 @@ def _run(args: SimpleNamespace) -> int:
         found = parse_changelog(changelog_path, package)
         per_package_counts[package] = len(found)
         if not found:
-            print(f"  ⚠ {changelog_path}: no dated release headings found")
+            _note(f"  ⚠ {changelog_path}: no dated release headings found")
         all_entries.extend(found)
 
     # Newest first; tie-break on package name for a stable, reproducible order.
@@ -614,7 +621,7 @@ def _run(args: SimpleNamespace) -> int:
         )
         atom_path = out_dir / "feed.atom"
         atom_path.write_text(atom_body, encoding="utf-8")
-        print(f"→ Wrote {atom_path} ({len(posts)} entries)")
+        _note(f"→ Wrote {atom_path} ({len(posts)} entries)")
 
     if not args.atom_only:
         rss_body = render_rss(
@@ -627,14 +634,14 @@ def _run(args: SimpleNamespace) -> int:
         )
         rss_path = out_dir / "feed.xml"
         rss_path.write_text(rss_body, encoding="utf-8")
-        print(f"→ Wrote {rss_path} ({len(posts)} entries)")
+        _note(f"→ Wrote {rss_path} ({len(posts)} entries)")
 
-    print(
+    _note(
         f"→ {len(all_entries)} entries from {sum(1 for c in per_package_counts.values() if c)} "
         f"of {len(packages)} packages"
     )
     for package, count in per_package_counts.items():
-        print(f"    {package}: {count}")
+        _note(f"    {package}: {count}")
 
     return 0
 

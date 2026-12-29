@@ -122,13 +122,17 @@ Usage
     python scripts/audit_site.py https://example.com/about
 
     # For CI
-    python scripts/audit_site.py public/ --base-url https://example.com --format json
+    python scripts/audit_site.py public/ --base-url https://example.com --json
 
 Exit code
 ---------
 * 0 — no errors (warnings and notes do not affect it).
 * 1 — one or more errors.
-* 2 — nothing to audit, or ``--fix`` asked against a URL.
+* 2 — the audit could not run: nothing to audit, a URL that does not
+  answer, or ``--fix`` asked against a URL. One ``Error:`` line on stderr.
+
+``--json`` prints one envelope, ``{"ok": true, "data": [<finding>, ...],
+"error": null}``. ``ok`` says the audit ran; the findings are its answer.
 
 Notes
 -----
@@ -167,6 +171,9 @@ from site_indexes import (  # noqa: E402
     render_sitemap,
     served_pages,
 )
+
+from sprezzature_publish._contract import FormatChoice, guard, wants_json  # noqa: E402
+from sprezzature_publish._envelope import emit  # noqa: E402
 
 # ── Severity levels ────────────────────────────────────────────────────────
 
@@ -1073,23 +1080,27 @@ def render_text(findings: list[Finding]) -> str:
     return "\n".join(lines)
 
 
+def findings_as_dicts(findings: list[Finding]) -> list[dict[str, object]]:
+    """The findings in the shape ``lint_markdown`` emits, plus ``remedy``."""
+    return [
+        {
+            "path": f.path,
+            "line": f.line,
+            "rule": f.rule,
+            "severity": f.severity,
+            "message": f.message,
+            "remedy": f.remedy,
+        }
+        for f in findings
+    ]
+
+
 def render_json(findings: list[Finding]) -> str:
-    """Render findings as the JSON shape ``lint_markdown`` emits, plus ``remedy``."""
-    return json.dumps(
-        [
-            {
-                "path": f.path,
-                "line": f.line,
-                "rule": f.rule,
-                "severity": f.severity,
-                "message": f.message,
-                "remedy": f.remedy,
-            }
-            for f in findings
-        ],
-        indent=2,
-        ensure_ascii=False,
-    )
+    """The findings as a bare JSON list, for a caller of this module.
+
+    The command line prints them inside the envelope instead (``--json``).
+    """
+    return json.dumps(findings_as_dicts(findings), indent=2, ensure_ascii=False)
 
 
 # ── CLI entry point ────────────────────────────────────────────────────────
@@ -1149,12 +1160,14 @@ def render_json(findings: list[Finding]) -> str:
     help="Print what --fix would change without touching a file. Implies "
     "--fix when used alone. Always exits 0.",
 )
+@click.option("--json", "as_json", is_flag=True, help="Print the findings as one JSON envelope.")
 @click.option(
     "--format",
     "fmt",
-    type=click.Choice(["text", "json"]),
+    type=FormatChoice(["text"]),
     default="text",
-    help="Output format. Default: text.",
+    hidden=True,
+    help="Kept for `--format text`; JSON is --json.",
 )
 def audit(
     target: str,
@@ -1164,28 +1177,23 @@ def audit(
     og_image: str,
     fix: bool,
     dry_run: bool,
+    as_json: bool,
     fmt: str,
 ) -> int:
     """Audit an emitted site and, with ``--fix``, repair what is derivable."""
+    del fmt  # text is the only shape --format still names
     findings: list[Finding] = []
 
     # ── A live URL: report, never repair ──────────────────────────────
     if is_url(target):
         if fix or dry_run:
-            click.echo(
-                "sprezzature-publish-audit: --fix cannot write to a URL. Audit "
-                "the files on disk, or drop --fix to get a report.",
-                err=True,
+            raise ValueError(
+                "--fix cannot write to a URL. Audit the files on disk, or drop "
+                "--fix to get a report."
             )
-            return 2
         status, body = fetch(target)
         if status != 200 or not body:
-            click.echo(
-                f"sprezzature-publish-audit: could not fetch {target} "
-                f"(HTTP {status or 'no response'}).",
-                err=True,
-            )
-            return 2
+            raise OSError(f"could not fetch {target} (HTTP {status or 'no response'}).")
         findings.extend(audit_page(target, scan_page(body), have_base_url=True))
         parsed = urllib.parse.urlparse(target)
         findings.extend(audit_remote_indexes(f"{parsed.scheme}://{parsed.netloc}"))
@@ -1193,12 +1201,10 @@ def audit(
         # ── A directory or a single page on disk ──────────────────────
         path = Path(target)
         if not path.exists():
-            click.echo(f"sprezzature-publish-audit: no such path: {path}", err=True)
-            return 2
+            raise FileNotFoundError(f"no such path: {path}")
         pages = gather_pages(path)
         if not pages:
-            click.echo(f"sprezzature-publish-audit: no HTML pages under {path}", err=True)
-            return 2
+            raise ValueError(f"no HTML pages under {path}")
         root = site_root(path, pages)
 
         # Repair first, then audit what is there *now*. The other order
@@ -1265,23 +1271,25 @@ def audit(
                 )
             )
 
+        # What the repair touched is a note on stderr: the findings are the
+        # result; under --json stdout must stay one envelope.
         if dry_run:
-            click.echo(f"— dry run: {len(would)} file(s) would change —")
+            click.echo(f"— dry run: {len(would)} file(s) would change —", err=True)
             for p in would:
-                click.echo(f"  {p}")
+                click.echo(f"  {p}", err=True)
         elif fix:
-            click.echo(f"— repaired {len(wrote)} file(s) —")
+            click.echo(f"— repaired {len(wrote)} file(s) —", err=True)
             for p in wrote:
-                click.echo(f"  {p}")
+                click.echo(f"  {p}", err=True)
 
-    if fmt == "json":
-        click.echo(render_json(findings))
+    if as_json:
+        emit(findings_as_dicts(findings))
     else:
         if findings:
             click.echo(render_text(findings))
         else:
             click.echo("No findings.")
-        click.echo(ROUTING_NOTE)
+        click.echo(ROUTING_NOTE, err=True)
 
     if dry_run:
         return 0
@@ -1351,8 +1359,8 @@ def _fix_indexes(root: Path, base_url: str, *, dry_run: bool) -> list[Path]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entry point; returns a process exit code."""
-    return run_command(audit, argv)
+    """CLI entry point; returns a process exit code (2 when the audit cannot run)."""
+    return guard(lambda: run_command(audit, argv), as_json=wants_json(argv), failure_exit=2)
 
 
 if __name__ == "__main__":

@@ -48,7 +48,7 @@ def test_plain_names_the_model_it_asked_for(fixed_model, monkeypatch, capsys) ->
 def test_meta_names_the_model_it_asked_for(fixed_model, monkeypatch, capsys) -> None:
     monkeypatch.setattr(meta_from_ollama, "_llm_chat", _unreachable)
     code = meta_from_ollama.main(["--goal", "Landing page for a lab", "--lang", "en", "--no-cache"])
-    assert code == 2
+    assert code == 1
     err = capsys.readouterr().err
     assert f"`{fixed_model}`" in err
     assert "Cannot reach the OpenAI-compatible server at" in err

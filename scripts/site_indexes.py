@@ -100,6 +100,8 @@ import click  # noqa: E402
 from _click import run_command, sprezzature_command  # noqa: E402
 from _mdtext import html_head, markdown_summary, markdown_title, read_source  # noqa: E402
 
+from sprezzature_publish._contract import guard  # noqa: E402
+
 # ── Module-level configuration ────────────────────────────────────────────────
 
 #: Directories at the project root that may contain static HTML output.
@@ -1137,7 +1139,12 @@ def _cli(**options: Any) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point. Writes the requested files into ``--out`` (default ``root``)."""
-    return run_command(_cli, argv)
+    return guard(lambda: run_command(_cli, argv), as_json=False)
+
+
+def _note(*parts: object) -> None:
+    """A progress line, on stderr: stdout carries a command's result alone (lot 7)."""
+    print(*parts, file=sys.stderr)
 
 
 def _run(args: SimpleNamespace) -> int:
@@ -1171,7 +1178,7 @@ def _run(args: SimpleNamespace) -> int:
         render_robots(base_url, sitemap_url),
         encoding="utf-8",
     )
-    print(f"→ Wrote {out_dir / 'robots.txt'}")
+    _note(f"→ Wrote {out_dir / 'robots.txt'}")
 
     # 2. sitemap.xml
     # Every source, for llms-full.txt; the pages a visitor reaches, for the
@@ -1186,7 +1193,7 @@ def _run(args: SimpleNamespace) -> int:
         render_sitemap(base_url, sitemap_pages),
         encoding="utf-8",
     )
-    print(f"→ Wrote {out_dir / 'sitemap.xml'} ({len(pages)} URL(s))")
+    _note(f"→ Wrote {out_dir / 'sitemap.xml'} ({len(pages)} URL(s))")
 
     # 3. llms.txt
     sections: dict[str, list[tuple[str, str, str]]] = {"Pages": []}
@@ -1202,7 +1209,7 @@ def _run(args: SimpleNamespace) -> int:
         ),
         encoding="utf-8",
     )
-    print(f"→ Wrote {out_dir / 'llms.txt'}")
+    _note(f"→ Wrote {out_dir / 'llms.txt'}")
 
     # 3b. llms-full.txt — full-text corpus (Markdown sources only).
     if not args.no_llms_full:
@@ -1239,20 +1246,20 @@ def _run(args: SimpleNamespace) -> int:
             (out_dir / "llms-full.txt").write_text(body, encoding="utf-8")
             size_kb: float = len(body.encode("utf-8")) / 1024
             kept: int = len(docs) - len(dropped)
-            print(f"→ Wrote {out_dir / 'llms-full.txt'} ({kept} page(s), {size_kb:.0f} KB)")
+            _note(f"→ Wrote {out_dir / 'llms-full.txt'} ({kept} page(s), {size_kb:.0f} KB)")
             if dropped:
-                print(
+                _note(
                     f"  ⚠ {len(dropped)} page(s) dropped to honor "
                     f"--llms-full-max-kb {args.llms_full_max_kb}: " + ", ".join(dropped)
                 )
             elif not max_bytes and len(body.encode("utf-8")) > LLMS_FULL_SOFT_LIMIT:
-                print(
+                _note(
                     f"  ⚠ llms-full.txt is {size_kb:.0f} KB — large enough to "
                     "crowd a model's context. Consider --llms-full-max-kb, or "
                     "let llms.txt's linked index carry the long tail."
                 )
         else:
-            print("→ No Markdown pages found; skipping llms-full.txt.")
+            _note("→ No Markdown pages found; skipping llms-full.txt.")
 
     # 4. Feed (conditional)
     feed_dir: Path | None = find_blog_dir(root, args.feed_from)
@@ -1295,9 +1302,9 @@ def _run(args: SimpleNamespace) -> int:
                 1 for p, _, _, _ in posts if p.with_suffix("").as_posix() in audio_entries
             )
             audio_note: str = f", {n_audio} with audio enclosure" if audio_entries else ""
-            print(f"→ Wrote {feed_path} ({len(posts)} post(s){audio_note})")
+            _note(f"→ Wrote {feed_path} ({len(posts)} post(s){audio_note})")
         else:
-            print(f"→ No posts found in {feed_dir}; skipping feed.")
+            _note(f"→ No posts found in {feed_dir}; skipping feed.")
 
     # 5. humans.txt (opt-in or AUTHORS-driven)
     authors = read_authors(root)
@@ -1311,7 +1318,7 @@ def _run(args: SimpleNamespace) -> int:
             render_humans(authors, site_meta),
             encoding="utf-8",
         )
-        print(f"→ Wrote {out_dir / 'humans.txt'}")
+        _note(f"→ Wrote {out_dir / 'humans.txt'}")
 
     return 0
 

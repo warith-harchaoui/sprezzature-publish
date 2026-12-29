@@ -75,6 +75,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import click
 from _click import run_command, sprezzature_command  # noqa: E402
 
+from sprezzature_publish._contract import guard  # noqa: E402
+
 # Every LLM/VLM call across sprezzature-* routes through this one function —
 # no script imports a model client directly. The `engine=` built by
 # `_server.server_engine` sends it, over the OpenAI wire format, to the server
@@ -435,7 +437,7 @@ def main(argv: list[str] | None = None) -> int:
         Process exit code. ``0`` on success; the script delegates other
         codes to the underlying helpers (``2`` for connectivity issues).
     """
-    return run_command(_cli, argv)
+    return guard(lambda: run_command(_cli, argv), as_json=False)
 
 
 if __name__ == "__main__":

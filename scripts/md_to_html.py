@@ -60,6 +60,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import click  # noqa: E402
 from _click import run_command, sprezzature_command  # noqa: E402
 
+from sprezzature_publish._contract import guard  # noqa: E402
+
 # Reuse the fenced-block extractor from the linter so both tools agree on
 # what a Mermaid block looks like and on what to say about one.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -479,7 +481,7 @@ def _cli(**options: Any) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point for the Markdown-to-HTML converter; returns a process exit code."""
-    return run_command(_cli, argv)
+    return guard(lambda: run_command(_cli, argv), as_json=False)
 
 
 def _run(args: SimpleNamespace) -> int:

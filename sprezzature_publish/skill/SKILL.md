@@ -54,7 +54,7 @@ The acronyms of the trade used below: SEO (search-engine optimization, making a 
 | Trigger phrase | Output |
 |---|---|
 | "turn these markdown files into a website" | Static HTML per `.md` + sticky header + dark-mode peer (a sidebar for `docs/` is built by hand, workflow step 4) + favicons + meta tags + robots / sitemap / llms.txt / llms-full.txt / Atom feed |
-| "meta tags" / "SEO" / "OG card" / "Twitter card" / "JSON-LD" | Title + description + Open Graph + Twitter + Schema.org `@type`, JSON on stdout |
+| "meta tags" / "SEO" / "OG card" / "Twitter card" / "JSON-LD" | Title + description + Open Graph + Twitter + Schema.org `@type`, one JSON envelope on stdout |
 | "SEO" / "AI search" / "AI Overview" / "discoverability" / "is this advice true?" | Google's three pillars + AI Optimization foundations applied to the artifacts this skill emits; see `references/seo-essentials.md` |
 | "GEO" / "Generative Engine Optimization" / "llms.txt" / "make my site readable by ChatGPT / Gemini / Perplexity" | `sprezzature-publish-indexes` already emits `llms.txt` (a Markdown index of the site) plus `llms-full.txt` (the full-text corpus, Markdown sources only) alongside `robots.txt` + `sitemap.xml`. GEO and SEO share crawlers; same `robots.txt` permits both. There is **no separate "AI" meta tag**: refuse to emit one and cite `references/seo-essentials.md`. |
 | "favicons" / "app icons" / "PWA icons" | `.ico` + PNG set + `apple-touch-icon.png` + maskable PWA icon + `site.webmanifest` + `head.html` snippet, plus `favicon.svg` from an SVG source (`--raster logo.png` is then required for the rest) |

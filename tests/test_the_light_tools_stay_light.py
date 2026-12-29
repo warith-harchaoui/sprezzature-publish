@@ -31,14 +31,22 @@ SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
 #: The tools under the promise, and the siblings each may import because
 #: they are themselves click and the standard library.
 LIGHT = {
-    "lint_markdown": {"_click"},
+    # sprezzature_publish for its `_contract` and `_envelope`, the CLI
+    # contract of lot 7 (2026-12-28): click and the standard library too,
+    # held below by `test_the_contract_modules_are_light`.
+    "lint_markdown": {"_click", "sprezzature_publish"},
     # _mdtext reads titles and summaries; PyYAML only inside load_yaml, which
     # the indexes call for front matter, so it is listed here and held to the
     # same promise below.
     "_mdtext": set(),
-    "site_indexes": {"_click", "_mdtext"},
-    "audit_site": {"_click", "site_indexes"},
+    "site_indexes": {"_click", "_mdtext", "sprezzature_publish"},
+    "audit_site": {"_click", "site_indexes", "sprezzature_publish"},
 }
+
+PACKAGE = SCRIPTS.parent / "sprezzature_publish"
+
+#: The package modules a light tool loads through `sprezzature_publish`.
+LIGHT_PACKAGE = ("__init__", "_skill", "_contract", "_envelope")
 
 
 def _top_level_imports(path: Path) -> set[str]:
@@ -61,6 +69,13 @@ def test_a_light_tool_imports_click_and_the_standard_library_only(tool: str) -> 
         f"{tool}.py imports {extra} at module level; CODING.md promises click and "
         f"the standard library only. Import it lazily behind the flag that needs it."
     )
+
+
+@pytest.mark.parametrize("module", LIGHT_PACKAGE)
+def test_the_contract_modules_are_light(module: str) -> None:
+    allowed = set(sys.stdlib_module_names) | {"__future__", "click", "sprezzature_publish"}
+    extra = sorted(_top_level_imports(PACKAGE / f"{module}.py") - allowed)
+    assert not extra, f"sprezzature_publish/{module}.py imports {extra} at module level"
 
 
 def test_the_check_sees_imports_at_all() -> None:

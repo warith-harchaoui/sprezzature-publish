@@ -56,7 +56,11 @@ Exit code
 ---------
 * 0 — no errors.
 * 1 — at least one error.
-* 2 — nothing to read, or a URL that could not be fetched.
+* 2 — nothing to read, or a URL that could not be fetched: one ``Error:``
+  line on stderr.
+
+``--json`` prints one envelope, ``{"ok": true, "data": {"declared",
+"money_pages", "findings"}, "error": null}``.
 
 Author
 ------
@@ -65,7 +69,6 @@ Author
 
 from __future__ import annotations
 
-import json
 import re
 import sys
 import urllib.parse
@@ -90,6 +93,9 @@ from cta import (  # noqa: E402
     partials,
     site_hosts,
 )
+
+from sprezzature_publish._contract import FormatChoice, guard, wants_json  # noqa: E402
+from sprezzature_publish._envelope import emit  # noqa: E402
 
 SEO, GEO, AEO = "seo", "geo", "aeo"
 ALL: tuple[str, ...] = (SEO, GEO, AEO)
@@ -491,7 +497,7 @@ def render_text(report: Report, per_rule: int = 6) -> str:
         if f.remedy:
             lines.append(f"    → {f.remedy}")
         if shown[f.rule] == per_rule and total[f.rule] > per_rule:
-            lines.append(f"    … and {total[f.rule] - per_rule} more {f.rule} (--format json)")
+            lines.append(f"    … and {total[f.rule] - per_rule} more {f.rule} (--json)")
     goals = Counter(g for t in report.findings for g in t.goals)
     lines.append(
         f"\n{len(report.findings)} finding(s), {report.errors} error(s); "
@@ -545,7 +551,7 @@ def fix_site(root: Path, *, base_url: str, lang: str) -> list[str]:
         "  sprezzature-publish-findable site/\n"
         "  sprezzature-publish-findable site/ --ctas ctas.yaml --base-url https://example.org --fix\n"
         "  sprezzature-publish-findable https://example.org/pricing\n"
-        "  sprezzature-publish-findable site/ --format json\n"
+        "  sprezzature-publish-findable site/ --json\n"
     ),
 )
 @click.argument("target")
@@ -559,23 +565,32 @@ def fix_site(root: Path, *, base_url: str, lang: str) -> list[str]:
 @click.option("--base-url", default="", help="The site's public origin, e.g. https://example.org.")
 @click.option("--lang", default="", help="With --fix: the lang attribute to add where missing.")
 @click.option("--fix", is_flag=True, help="Apply the deterministic repairs, then report.")
+@click.option("--json", "as_json", is_flag=True, help="Print the result as one JSON envelope.")
 @click.option(
     "--format",
     "fmt",
-    type=click.Choice(["text", "json"]),
+    type=FormatChoice(["text"]),
     default="text",
-    help="Output format. Default: text.",
+    hidden=True,
+    help="Kept for `--format text`; JSON is --json.",
 )
-def cli(target: str, ctas_path: Path | None, base_url: str, lang: str, fix: bool, fmt: str) -> int:
+def cli(
+    target: str,
+    ctas_path: Path | None,
+    base_url: str,
+    lang: str,
+    fix: bool,
+    as_json: bool,
+    fmt: str,
+) -> int:
     """Report what stands between the site and the engines, CTA first."""
+    del fmt  # text is the only shape --format still names
     if au.is_url(target):
         if fix:
-            click.echo("sprezzature-publish-findable: --fix cannot write to a URL.", err=True)
-            return 2
+            raise ValueError("--fix cannot write to a URL.")
         status, body = au.fetch(target)
         if status != 200 or not body:
-            click.echo(f"sprezzature-publish-findable: could not fetch {target}", err=True)
-            return 2
+            raise OSError(f"could not fetch {target}")
         path = urllib.parse.urlsplit(target).path.lstrip("/") or "index.html"
         page = read_text(body, path if "." in Path(path).name else path + "/index.html", "html")
         plan = load_ctas(ctas_path) if ctas_path and ctas_path.is_file() else None
@@ -586,31 +601,25 @@ def cli(target: str, ctas_path: Path | None, base_url: str, lang: str, fix: bool
     else:
         root = Path(target)
         if not root.exists():
-            click.echo(f"sprezzature-publish-findable: no such path: {root}", err=True)
-            return 2
+            raise FileNotFoundError(f"no such path: {root}")
         site = root if root.is_dir() else root.parent
         if fix:
             for p in fix_site(site, base_url=base_url, lang=lang):
                 click.echo(f"→ repaired {p}", err=True)
         pages = read_site(root)
         if not pages:
-            click.echo(f"sprezzature-publish-findable: nothing to read under {root}", err=True)
-            return 2
+            raise ValueError(f"nothing to read under {root}")
         ctas_file = ctas_path or (site / "ctas.yaml")
         plan = load_ctas(ctas_file) if ctas_file.is_file() else None
         report = findable(pages, plan, root=site, base_url=base_url)
 
-    if fmt == "json":
-        click.echo(
-            json.dumps(
-                {
-                    "declared": report.declared,
-                    "money_pages": report.money_pages,
-                    "findings": [t.as_dict() for t in report.findings],
-                },
-                indent=2,
-                ensure_ascii=False,
-            )
+    if as_json:
+        emit(
+            {
+                "declared": report.declared,
+                "money_pages": report.money_pages,
+                "findings": [t.as_dict() for t in report.findings],
+            }
         )
     else:
         click.echo(render_text(report))
@@ -618,8 +627,8 @@ def cli(target: str, ctas_path: Path | None, base_url: str, lang: str, fix: bool
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entry point; returns a process exit code."""
-    return run_command(cli, argv)
+    """CLI entry point; returns a process exit code (2 when the audit cannot run)."""
+    return guard(lambda: run_command(cli, argv), as_json=wants_json(argv), failure_exit=2)
 
 
 if __name__ == "__main__":

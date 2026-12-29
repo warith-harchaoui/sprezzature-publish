@@ -71,7 +71,10 @@ Exit code
 ---------
 * 0 — no errors.
 * 1 — an audit error (``FAQ002`` or ``FAQ003``) remains.
-* 2 — nothing to read.
+* 2 — nothing to read: one ``Error:`` line on stderr.
+
+``--json`` prints one envelope, ``{"ok": true, "data": ..., "error": null}``:
+the findings under ``--audit``, the drafted section otherwise.
 
 Author
 ------
@@ -110,6 +113,9 @@ from cta import (  # noqa: E402
     money_pages,
     render_findings,
 )
+
+from sprezzature_publish._contract import FormatChoice, guard, wants_json  # noqa: E402
+from sprezzature_publish._envelope import emit  # noqa: E402
 
 # ── Words ──────────────────────────────────────────────────────────────────
 
@@ -1358,10 +1364,11 @@ def model_drafter(no_cache: bool = False) -> Drafter | None:
 @click.option(
     "--format",
     "fmt",
-    type=click.Choice(["markdown", "html", "json"]),
+    type=FormatChoice(["markdown", "html"]),
     default="markdown",
-    help="Output format. Default: markdown.",
+    help="Output format of the section. Default: markdown. JSON is --json.",
 )
+@click.option("--json", "as_json", is_flag=True, help="Print the result as one JSON envelope.")
 @click.option(
     "-o",
     "--output",
@@ -1380,13 +1387,13 @@ def cli(
     audit: bool,
     fix: bool,
     fmt: str,
+    as_json: bool,
     output: Path | None,
 ) -> int:
     """Draft, or audit, the site's FAQ."""
     pages = read_site(target)
     if not pages:
-        click.echo(f"sprezzature-publish-faq: nothing to read under {target}", err=True)
-        return 2
+        raise ValueError(f"nothing to read under {target}")
     site = target if target.is_dir() else target.parent
 
     if audit or fix:
@@ -1398,8 +1405,8 @@ def cli(
         ctas_file = ctas_path or (site / "ctas.yaml")
         plan = load_ctas(ctas_file) if ctas_file.is_file() else None
         findings = audit_faq(pages, organization=plan.organization if plan else "")
-        if fmt == "json":
-            click.echo(render_json(findings))
+        if as_json:
+            emit(json.loads(render_json(findings)))
         else:
             click.echo(render_findings(findings) if findings else "Every FAQ is consistent.")
         return 1 if any(f.severity == ERROR for f in findings) else 0
@@ -1416,7 +1423,8 @@ def cli(
     chat = model_drafter(no_cache) if llm else None
     build = build_faq(pages, plan, hints, top=top, lang=lang, chat=chat)
 
-    if fmt == "json":
+    payload: dict[str, Any] | None = None
+    if as_json:
         payload = asdict(build)
         payload["jsonld"] = faq_jsonld(build.items)
         if _model_drafted(build):
@@ -1427,11 +1435,14 @@ def cli(
     else:
         text = render_faq_markdown(build)
     if output:
+        # The file holds the section itself, bare JSON included.
         output.write_text(text + "\n", encoding="utf-8")
         click.echo(f"→ Wrote {output} — a draft: read every answer before publishing.", err=True)
+    elif payload is not None:
+        emit(payload)
     else:
         click.echo(text)
-    if fmt != "json":
+    if payload is None:
         report = render_report(build)
         if report:
             click.echo("\n" + report, err=True)
@@ -1439,8 +1450,8 @@ def cli(
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entry point; returns a process exit code."""
-    return run_command(cli, argv)
+    """CLI entry point; returns a process exit code (2 when there is nothing to read)."""
+    return guard(lambda: run_command(cli, argv), as_json=wants_json(argv), failure_exit=2)
 
 
 if __name__ == "__main__":

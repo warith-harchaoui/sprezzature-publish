@@ -39,6 +39,10 @@ Exit code
 ---------
 * 0 — no errors.
 * 1 — one or more errors. Warnings do not affect the exit code.
+* 2 — no Markdown file under the target: one ``Error:`` line on stderr.
+
+``--json`` prints one envelope, ``{"ok": true, "data": [<finding>, ...],
+"error": null}``.
 
 Notes
 -----
@@ -52,7 +56,6 @@ Author
 
 from __future__ import annotations
 
-import json
 import re
 import sys
 from dataclasses import dataclass
@@ -64,6 +67,9 @@ import click
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _click import run_command, sprezzature_command  # noqa: E402
+
+from sprezzature_publish._contract import FormatChoice, guard, wants_json  # noqa: E402
+from sprezzature_publish._envelope import emit  # noqa: E402
 
 # ── Severity levels ────────────────────────────────────────────────────────
 
@@ -518,12 +524,14 @@ def gather_targets(target: Path) -> list[Path]:
     ),
 )
 @click.argument("target", type=click.Path(path_type=Path))
+@click.option("--json", "as_json", is_flag=True, help="Print the findings as one JSON envelope.")
 @click.option(
     "--format",
     "format",
-    type=click.Choice(["text", "json"]),
+    type=FormatChoice(["text"]),
     default="text",
-    help="Output format. Default: text.",
+    hidden=True,
+    help="Kept for `--format text`; JSON is --json.",
 )
 @click.option(
     "--fix",
@@ -556,7 +564,7 @@ def _cli(**options: Any) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point for the Markdown linter; returns a process exit code."""
-    return run_command(_cli, argv)
+    return guard(lambda: run_command(_cli, argv), as_json=wants_json(argv), failure_exit=2)
 
 
 def _run(args: SimpleNamespace) -> int:
@@ -564,8 +572,7 @@ def _run(args: SimpleNamespace) -> int:
 
     targets = gather_targets(args.target)
     if not targets:
-        print(f"sprezzature-lint-md: no Markdown files under {args.target}", file=sys.stderr)
-        return 2
+        raise ValueError(f"no Markdown files under {args.target}")
 
     all_findings: list[Finding] = []
     all_ai_notes: list[tuple[Path, list[str]]] = []
@@ -581,21 +588,18 @@ def _run(args: SimpleNamespace) -> int:
         if notes:
             all_ai_notes.append((path, notes))
 
-    if args.format == "json":
-        print(
-            json.dumps(
-                [
-                    {
-                        "path": str(f.path),
-                        "line": f.line,
-                        "rule": f.rule,
-                        "severity": f.severity,
-                        "message": f.message,
-                    }
-                    for f in all_findings
-                ],
-                indent=2,
-            )
+    if args.as_json:
+        emit(
+            [
+                {
+                    "path": str(f.path),
+                    "line": f.line,
+                    "rule": f.rule,
+                    "severity": f.severity,
+                    "message": f.message,
+                }
+                for f in all_findings
+            ]
         )
     else:
         for f in all_findings:
