@@ -149,9 +149,9 @@ from _narrate import (  # noqa: E402
 )
 from _prompts import render as render_prompt  # noqa: E402
 from _speech_text import MathNarrator, speakable  # noqa: E402
+from os_helper.envelope import emit  # noqa: E402
 
 from sprezzature_publish._contract import guard, wants_json  # noqa: E402
-from sprezzature_publish._envelope import emit  # noqa: E402
 
 # ── Module-level configuration ──────────────────────────────────────────────
 

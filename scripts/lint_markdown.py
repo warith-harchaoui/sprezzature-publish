@@ -66,10 +66,10 @@ from typing import Any
 import click
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _click import run_command, sprezzature_command  # noqa: E402
+from _click import FormatChoice, run_command, sprezzature_command  # noqa: E402
+from os_helper.envelope import emit  # noqa: E402
 
-from sprezzature_publish._contract import FormatChoice, guard, wants_json  # noqa: E402
-from sprezzature_publish._envelope import emit  # noqa: E402
+from sprezzature_publish._contract import guard, wants_json  # noqa: E402
 
 # ── Severity levels ────────────────────────────────────────────────────────
 

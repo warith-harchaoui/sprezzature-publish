@@ -81,7 +81,7 @@ import click
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import audit_site as au  # noqa: E402
 import faq  # noqa: E402
-from _click import run_command, sprezzature_command  # noqa: E402
+from _click import FormatChoice, run_command, sprezzature_command  # noqa: E402
 from _content import PageContent, read_site, read_text  # noqa: E402
 from audit_site import ERROR, INFO, WARNING, Finding  # noqa: E402
 from cta import (  # noqa: E402
@@ -93,9 +93,9 @@ from cta import (  # noqa: E402
     partials,
     site_hosts,
 )
+from os_helper.envelope import emit  # noqa: E402
 
-from sprezzature_publish._contract import FormatChoice, guard, wants_json  # noqa: E402
-from sprezzature_publish._envelope import emit  # noqa: E402
+from sprezzature_publish._contract import guard, wants_json  # noqa: E402
 
 SEO, GEO, AEO = "seo", "geo", "aeo"
 ALL: tuple[str, ...] = (SEO, GEO, AEO)

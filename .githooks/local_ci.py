@@ -130,6 +130,34 @@ def run_job(
     return True
 
 
+def package_dir_shims(checkout: Path, shims: Path) -> None:
+    """Expose the remapped packages of *checkout* under *shims*, by symlink.
+
+    ``[tool.setuptools.package-dir]`` names a package after a folder that does
+    not carry its name (``sprezzature_publish_scripts = "scripts"``). With
+    ``PYTHONPATH`` on the worktree alone, that name is answered by the editable
+    install of the main checkout, so the tests read the scripts another session
+    is editing instead of the pushed ones. A link named after the package,
+    pointing into the worktree, puts the pushed folder first on the path.
+    """
+    try:
+        import tomllib
+    except ImportError:  # Python 3.10: no remapping read, nothing shadowed
+        return
+    pyproject = checkout / "pyproject.toml"
+    if not pyproject.exists():
+        return
+    data = tomllib.loads(pyproject.read_text())
+    mapping = data.get("tool", {}).get("setuptools", {}).get("package-dir", {})
+    for name, folder in mapping.items():
+        link = shims / name
+        if name and name.replace(".", "/") != folder and (checkout / folder).is_dir():
+            if link.is_symlink():  # two checkouts claim one name: the first wins
+                continue
+            shims.mkdir(parents=True, exist_ok=True)
+            link.symlink_to(checkout / folder, target_is_directory=True)
+
+
 def run_ci(root: Path, sha: str) -> bool:
     config = load_config(root)
     base = Path(tempfile.mkdtemp(prefix=f"ci-{root.name}-{sha[:8]}-"))
@@ -145,6 +173,11 @@ def run_ci(root: Path, sha: str) -> bool:
                 git("worktree", "add", "--detach", str(base / name), "HEAD", cwd=sib)
                 worktrees.append((sib, base / name))
                 paths.append(str(base / name))
+        shims = base / "package-dir"
+        for _, checkout in worktrees:
+            package_dir_shims(checkout, shims)
+        if shims.exists():
+            paths.insert(0, str(shims))
         exe_dir = str(Path(sys.executable).parent)
         env = {
             **os.environ,

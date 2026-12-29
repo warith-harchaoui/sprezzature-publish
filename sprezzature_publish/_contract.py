@@ -1,18 +1,17 @@
 """
-The CLI contract of lot 7 (2026-12-28), for what ``_envelope.Group`` cannot reach.
+The CLI contract of lot 7 (2026-12-28), for what ``os_helper.envelope.Group`` cannot reach.
 
-``_envelope.Group`` keeps the contract for a command group: one JSON
+``os_helper.envelope.Group`` keeps the contract for a command group: one JSON
 envelope on stdout, one ``Error:`` line on stderr, exit 130 on Ctrl-C.
-Two pieces stay outside a group, so they live here:
+One piece stays outside a group, so it lives here: :func:`guard`, the same
+failure handling for a lone command run outside its standalone mode
+(``main(argv) -> int``), which no group wraps, with :func:`wants_json` to
+read the mode off the raw arguments. The ``--format`` type that refuses
+``json`` is ``FormatChoice`` in ``scripts/_click.py``, the one copy.
 
-* :class:`FormatChoice`, a ``--format`` choice that refuses ``json`` with a
-  message naming ``--json``, the one flag that asks for JSON;
-* :func:`guard`, the same failure handling for a lone command run outside
-  its standalone mode (``main(argv) -> int``), which no group wraps, with
-  :func:`wants_json` to read the mode off the raw arguments.
-
-``_envelope.py`` is copied byte for byte into every brick and is not edited
-here; this module only reuses its writer.
+The envelope itself comes from :mod:`os_helper.envelope`, shared by the
+whole suite since os-helper 4.4.0; this module only calls its public
+:func:`~os_helper.envelope.fail`.
 
 Author
 ------
@@ -24,27 +23,11 @@ from __future__ import annotations
 import logging
 import sys
 from collections.abc import Callable, Sequence
-from typing import Any
 
 import click
-
-from . import _envelope
+from os_helper import envelope
 
 logger = logging.getLogger(__name__)
-
-
-class FormatChoice(click.Choice):
-    """A ``--format`` choice where ``json`` is refused in favour of ``--json``.
-
-    >>> FormatChoice(["text"]).convert("text", None, None)
-    'text'
-    """
-
-    def convert(self, value: Any, param: click.Parameter | None, ctx: click.Context | None) -> Any:
-        """Refuse ``json`` with a message that names ``--json``, else defer to click."""
-        if value == "json":
-            self.fail("JSON output is asked with --json, not --format json.", param, ctx)
-        return super().convert(value, param, ctx)
 
 
 def wants_json(argv: Sequence[str] | None, *, by_default: bool = False) -> bool:
@@ -59,7 +42,7 @@ def wants_json(argv: Sequence[str] | None, *, by_default: bool = False) -> bool:
 def _failed(as_json: bool, kind: str, message: str) -> None:
     """Write the failed envelope on stdout, when JSON was asked for."""
     if as_json:
-        _envelope._write({"ok": False, "data": None, "error": {"type": kind, "message": message}})
+        envelope.fail(kind, message)
 
 
 def guard(call: Callable[[], int], *, as_json: bool, failure_exit: int = 1) -> int:
@@ -87,8 +70,8 @@ def guard(call: Callable[[], int], *, as_json: bool, failure_exit: int = 1) -> i
     except KeyboardInterrupt:
         _failed(as_json, "KeyboardInterrupt", "interrupted")
         click.echo("interrupted", err=True)
-        return _envelope.INTERRUPTED
-    except _envelope.ANTICIPATED as exc:
+        return envelope.INTERRUPTED
+    except envelope.ANTICIPATED as exc:
         logger.debug("command failed", exc_info=True)
         _failed(as_json, type(exc).__name__, str(exc))
         click.echo(f"Error: {type(exc).__name__}: {exc}", err=True)

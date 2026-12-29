@@ -7,17 +7,10 @@ name = "sprezzature-publish"
 version = "1.11.0"
 description = "A folder of Markdown becomes a site somebody can find: pages, meta tags, a favicon set from one logo, the indexes crawlers and language models look for, and an optional narrated read-along."
 readme = "README.md"
-# `<3.14` since 2026-11-01, when the extras were folded into the base. The
-# ceiling is not this package's own: it arrives through base dependencies that
-# declare it at the versions named below. While they sat behind an extra the
-# base resolved on 3.14 and a reader who installed nothing optional was not
-# refused the interpreter; one `pip install` means the ceiling is the
-# package's, so the package declares it rather than handing out
-# `ERROR: Could not find a version that satisfies the requirement`.
-#
-# The hub's own guard dictated this edit, by name and with the fix:
-# tests/test_no_brick_promises_a_python_its_dependencies_exclude.py.
-requires-python = ">=3.10,<3.14"
+# A floor, no ceiling (the suite's rule since 2026-12-29). The `<3.14` that
+# stood here from 2026-11-01 copied the one its base dependencies declared;
+# the suite's helpers drop theirs under the same rule.
+requires-python = ">=3.10"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
 authors = [{name = "Warith HARCHAOUI", email = "warithmetics@deraison.ai"}]
@@ -47,6 +40,11 @@ classifiers = [
 # behind it.
 dependencies = [
     "click>=8.1",
+    # The JSON envelope {ok, data, error} of the lot-7 command-line contract,
+    # shared by the whole suite since 4.4.0 instead of one copy per brick.
+    # `import os_helper.envelope` is lazy: it loads click and the standard
+    # library, never requests or yaml, so the lint stays light.
+    "os-helper>=4.4.0",
 
     # ------------------------------------------------- une seule installation
     # Folded in from the extras on 2026-11-01. The base was 1
@@ -65,6 +63,11 @@ dependencies = [
     "Pillow>=10.0.0",
     "requests>=2.31",
     "fastapi-mcp>=0.3",
+    # The one upper bound left in the suite, measured on 2026-12-29:
+    # fastapi-mcp 0.4.0 (the latest) crashes on mcp 2.4.1 with
+    # "Server.__init__() takes 2 positional arguments but 3 were given".
+    # mcp 2.4 also pulls cryptography 51, which has no wheel for macOS x86_64
+    # and fails to build there. Every other dependency carries a floor only.
     "mcp<2.0",
     # Plain, and 1.9.0, since 2026-11-01. It asked for
     # the sibling with an extra while the index served 1.5.0, where that
@@ -81,7 +84,7 @@ dependencies = [
     # 1.11.0 is the first whose `chat()` takes `engine=`, which is how every
     # call here reaches the server `OLLAMA_URL` names rather than its own
     # default; on 1.10 the argument is a TypeError at the first model call.
-    "best-engine-ai-helper>=1.14.1,<2",
+    "best-engine-ai-helper>=1.14.1",
     # The floor is 1.3.2 and it is load-bearing. Up to and including 1.3.1,
     # `SqliteLedger.__init__` ran `PRAGMA journal_mode=WAL`, which needs
     # exclusive access to the file, and SQLite answers a journal-mode change
@@ -93,7 +96,7 @@ dependencies = [
     # `scripts/_wallet.py`'s retry stays, and this floor is what lets its prose
     # say what it is really for: a file that is not a database, which is a disk
     # and not a release. Raising the floor removed the cause, not the defence.
-    "wallet-helper>=1.3.2,<2",
+    "wallet-helper>=1.3.2",
     # Read by name since 1.4.0: `ctas.yaml`, YAML data files on a site, the
     # prompts. It arrived only transitively before, through best-engine, and
     # a dependency nobody declares disappears the day the other one drops it.
@@ -101,14 +104,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# This extra cannot be installed on **3.14** or later, and the base install
-# can. The ceiling arrives through `sprezzature-audio>=1.9.0`, which declares
-# `requires-python <3.14,>=3.10` where the 1.5.0 this used to name declared
-# `>=3.10` and no upper bound — the quiet half of a floor move, and harmless
-# here only because this package already promises `>=3.10,<3.14`.
-#
-# Said out loud because the base install is unaffected, which is exactly why
-# nothing else would ever catch it.
 dev = [
     # The sibling that owns the voice, *base install only* — no extra,
     # whose backends are the weight this package keeps out of its graph on
@@ -124,12 +119,6 @@ dev = [
     # floor says 1.9.0 so the test runs against the package the base
     # dependency names, and not a version where the voice lived behind an
     # extra this list does not ask for.
-    #
-    # It brings a ceiling with it: 1.9.0 declares `requires-python
-    # <3.14,>=3.10` where 1.5.0 declared `>=3.10` and no upper bound. So this
-    # extra cannot be installed on **3.14** or later. That matches what this
-    # package promises, and it is said here because the base install is
-    # unaffected — which is exactly why nothing else would catch it.
     "sprezzature-audio>=1.11.2",
     "pytest>=8.0", "ruff", "mypy", "httpx>=0.27", "types-PyYAML",
     # starlette 1.9 moved its TestClient onto httpx2; tests/test_api_site_routes.py

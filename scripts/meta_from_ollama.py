@@ -86,9 +86,9 @@ from pathlib import Path
 
 import click
 from _click import run_command, sprezzature_command  # noqa: E402
+from os_helper.envelope import emit  # noqa: E402
 
 from sprezzature_publish._contract import guard  # noqa: E402
-from sprezzature_publish._envelope import emit  # noqa: E402
 
 # Every LLM/VLM call across sprezzature-* routes through this one function —
 # no script imports a model client directly. The `engine=` built by

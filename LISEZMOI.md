@@ -73,8 +73,8 @@ lint et rien d'autre, et savoir quel extra on voulait était un prérequis pour
 que le paquet serve. Les extras sont partis ; `[dev]` est l'outillage de test
 et n'en est pas un.
 
-Demande **Python 3.10–3.13** : `sprezzature-audio`, désormais en base,
-déclare `<3.14` à la version que nomme le manifeste.
+Demande **Python 3.10** ou plus récent. Le manifeste fixe une version minimale à
+chaque dépendance, sans borne haute, hormis `mcp<2.0` (voir `pyproject.toml`).
 
 Que le lint n'ait besoin **que de click et de la bibliothèque standard** est
 délibéré, et c'est la raison pour laquelle ce paquet vaut la peine d'être mis

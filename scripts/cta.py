@@ -80,13 +80,13 @@ from typing import Any
 import click
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _click import run_command, sprezzature_command  # noqa: E402
+from _click import FormatChoice, run_command, sprezzature_command  # noqa: E402
 from _content import Actionable, PageContent, decode_href, read_site  # noqa: E402
 from _mdtext import load_yaml  # noqa: E402
 from audit_site import ERROR, WARNING, Finding, render_json  # noqa: E402
+from os_helper.envelope import emit  # noqa: E402
 
-from sprezzature_publish._contract import FormatChoice, guard, wants_json  # noqa: E402
-from sprezzature_publish._envelope import emit  # noqa: E402
+from sprezzature_publish._contract import guard, wants_json  # noqa: E402
 
 # ── Stages, and the destinations that name them ────────────────────────────
 

@@ -26,8 +26,8 @@ import importlib
 import sys
 
 import click
+from os_helper import envelope
 
-from sprezzature_publish import _envelope
 from sprezzature_publish._skill import skill_command
 from sprezzature_publish._tools import TOOLS
 
@@ -51,7 +51,7 @@ machine.
 @click.group(
     # The tools keep the CLI contract themselves (one envelope, one error
     # line); the group keeps it for what fails before a tool is reached.
-    cls=_envelope.Group,
+    cls=envelope.Group,
     context_settings={"help_option_names": ["-h", "--help"]},
     epilog=_EPILOG,
     help=(

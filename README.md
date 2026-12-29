@@ -87,8 +87,8 @@ nothing else, and knowing which extra you wanted was a prerequisite for the
 package being useful. The extras are gone; `[dev]` is the test toolchain and
 is not one of them.
 
-Requires **Python 3.10–3.13**: `sprezzature-audio`, now a base dependency,
-declares `<3.14` at the version named in the manifest.
+Requires **Python 3.10** or later. The manifest sets a floor on each
+dependency and no upper bound, `mcp<2.0` aside (see `pyproject.toml`).
 
 The lint needing **only click and the standard library** is deliberate, and
 it is the reason this package is worth putting in a pre-commit hook: it runs

@@ -35,6 +35,12 @@ bumps the version to 1.11.0.
   `ImportError`, `RuntimeError`) prints one `Error:` line on every command
   instead of a traceback; Ctrl-C exits 130; any other exception keeps its
   traceback.
+- **Dependencies declare floors only.** `requires-python` reads `>=3.10`, without the `<3.14` it declared since 1.4. `best-engine-ai-helper` and `wallet-helper` lose their `<2`. One ceiling stays, measured on 2026-12-29: `mcp<2.0`. fastapi-mcp 0.4.0 crashes on mcp 2.4.1 (`Server.__init__() takes 2 positional arguments but 3 were given`), while mcp 2.4 pulls cryptography 51, which has no wheel for macOS x86_64. A test fails on any other `<` in a dependency. It replaces `tests/test_a_capped_extra_says_so.py`, which checked that each inherited ceiling was announced.
+
+### Changed
+
+- **The JSON envelope comes from os-helper.** `sprezzature_publish/_envelope.py`, one of the copies each brick kept, is gone. The front door and every script now import `os_helper.envelope` (os-helper 4.4.0, a new base dependency) and print byte-identical output. At import, the lint and the audit still load click and the standard library alone, since os-helper's envelope module needs no other package. A test imports the front door in a fresh interpreter and finds neither requests nor yaml loaded.
+- `FormatChoice`, the `--format` type that refuses `json`, now lives in `scripts/_click.py` only. Its message reads `JSON is asked for with --json, not --format json.`
 
 ## [1.10.0] — 2026-12-19
 
