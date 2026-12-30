@@ -705,6 +705,33 @@ def numbers_are_sourced(answer: str, sources: list[Source]) -> set[str]:
 Drafter = Callable[[str], str]
 
 
+def parse_answer(raw: str) -> dict[str, Any]:
+    """The JSON object a ``faq_answer`` reply carries, or ``ValueError``.
+
+    Checks the shape only: an object, a string ``answer`` when present, a
+    list ``sources`` when present. :func:`model_drafter` runs it inside the
+    cached call, so a reply that fails here is never stored and the next run
+    asks again; :func:`draft_with_model` runs it on any drafter's reply.
+
+    >>> parse_answer('Sure: {"answer": "Yes.", "sources": [1]}')["sources"]
+    [1]
+    """
+    match = re.search(r"\{.*\}", raw, re.S)
+    if not match:
+        raise ValueError("model answer was not JSON")
+    try:
+        data = json.loads(match.group(0))
+    except json.JSONDecodeError as exc:
+        raise ValueError("model answer was not JSON") from exc
+    if not isinstance(data, dict):
+        raise ValueError("model answer was not a JSON object")
+    if not isinstance(data.get("answer", ""), str):
+        raise ValueError("model answer's 'answer' was not a string")
+    if not isinstance(data.get("sources", []), list):
+        raise ValueError("model answer's 'sources' was not a list")
+    return data
+
+
 def draft_with_model(
     question: Question,
     sources: list[Source],
@@ -736,13 +763,15 @@ def draft_with_model(
     )
     try:
         raw = chat(prompt)
+    except ValueError as exc:
+        # The memoised drafter checks the reply before storing it.
+        return "", [], str(exc)
     except Exception as exc:  # noqa: BLE001 - any model failure means "use the extract"
         return "", [], f"model unavailable ({type(exc).__name__})"
-    match = re.search(r"\{.*\}", raw, re.S)
     try:
-        data = json.loads(match.group(0)) if match else {}
-    except json.JSONDecodeError:
-        return "", [], "model answer was not JSON"
+        data = parse_answer(raw)
+    except ValueError as exc:
+        return "", [], str(exc)
     answer = clean(str(data.get("answer", "")))
     if not answer:
         return "", [], "model found no answer in the passages"
@@ -1305,7 +1334,11 @@ CACHE_DIR: Path = (
 
 
 def model_drafter(no_cache: bool = False) -> Drafter | None:
-    """A memoised ``(prompt) -> text`` through best-engine-ai-helper, or ``None``."""
+    """A memoised ``(prompt) -> text`` through best-engine-ai-helper, or ``None``.
+
+    Only a reply :func:`parse_answer` accepts is stored; a bad one raises
+    ``ValueError`` and the same prompt asks the model again next time.
+    """
     try:
         from best_engine_ai_helper.llm import chat as _llm_chat
     except ImportError:  # pragma: no cover - a base dependency
@@ -1315,13 +1348,20 @@ def model_drafter(no_cache: bool = False) -> Drafter | None:
 
     model = pick_default_model()
 
+    def ask(prompt: str) -> str:
+        # Checked inside the cached call: a reply parse_answer refuses raises,
+        # and memoized stores nothing for a raising call.
+        raw = str(_llm_chat(prompt, model=model, engine=server_engine(model)))
+        parse_answer(raw)
+        return raw
+
     def chat(prompt: str) -> str:
         digest = hashlib.sha256(f"{model}\x00{prompt}".encode()).hexdigest()[:32]
         return str(
             memoized(
                 "faq",
                 digest,
-                lambda: str(_llm_chat(prompt, model=model, engine=server_engine(model))),
+                lambda: ask(prompt),
                 cache_dir=CACHE_DIR,
                 enabled=not (no_cache or os.environ.get("SPREZZATURE_NO_CACHE")),
             )
