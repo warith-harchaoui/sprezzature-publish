@@ -210,6 +210,13 @@ from _server import pick_default_model, server_engine  # noqa: E402
 # ── LLM enrichment (optional, opt-in via --ai-hints) ──────────────────────
 
 
+#: What a failed hint looks like: best-engine-ai-helper wraps the server's
+#: refusals into RuntimeError, the network raises OSError (requests' own
+#: errors are OSErrors), a reply that is not a JSON object raises ValueError
+#: (JSONDecodeError included). Anything else is a bug, and is not caught.
+_HINT_FAILURES: tuple[type[Exception], ...] = (RuntimeError, OSError, ValueError)
+
+
 def _llm_classify_segment(
     seg: Segment,
     *,
@@ -221,9 +228,10 @@ def _llm_classify_segment(
     """
     Ask the configured model to annotate one segment.
 
-    Returns an empty dict on any error (network, timeout, JSON parse
-    failure) so the caller falls back to structural defaults — fail
-    soft everywhere.
+    Raises one of :data:`_HINT_FAILURES` when the model cannot help (server
+    down, network, a reply that is not a JSON object); the caller turns that
+    into the structural defaults. Any other exception is a bug and goes
+    through.
 
     Parameters
     ----------
@@ -239,7 +247,7 @@ def _llm_classify_segment(
     Returns
     -------
     dict
-        Parsed JSON object on success, ``{}`` on any failure.
+        The parsed JSON object, ``{}`` for an empty reply.
     """
     # Concise prompt — engine wrappers consume the structured JSON.
     user_prompt: str = (
@@ -250,19 +258,20 @@ def _llm_classify_segment(
         f"Baseline emotion: {seg['emotion']}; baseline pace: {seg['pace']}.\n"
         "Reply with the JSON object only."
     )
-    try:
-        text: str = str(
-            _llm_chat(
-                user_prompt,
-                system=LLM_SYSTEM_PROMPT,
-                model=model,
-                engine=server_engine(model),
-            )
-        ).strip()
-        return json.loads(text) if text else {}
-    except Exception:
-        # ConnectionError, Timeout, JSONDecodeError — fail soft.
+    text: str = str(
+        _llm_chat(
+            user_prompt,
+            system=LLM_SYSTEM_PROMPT,
+            model=model,
+            engine=server_engine(model),
+        )
+    ).strip()
+    if not text:
         return {}
+    hint = json.loads(text)
+    if not isinstance(hint, dict):
+        raise ValueError(f"the model replied {type(hint).__name__}, not a JSON object")
+    return hint
 
 
 def enrich_with_llm(
@@ -292,16 +301,28 @@ def enrich_with_llm(
     """
     model = model or pick_default_model()
     out: list[Segment] = []
+    noted = False
     for i, seg in enumerate(segments):
         prev_text: str = segments[i - 1]["text"] if i > 0 else ""
         next_text: str = segments[i + 1]["text"] if i < len(segments) - 1 else ""
-        hint = _llm_classify_segment(
-            seg,
-            prev_text=prev_text,
-            next_text=next_text,
-            model=model,
-            timeout_s=timeout_s,
-        )
+        try:
+            hint = _llm_classify_segment(
+                seg,
+                prev_text=prev_text,
+                next_text=next_text,
+                model=model,
+                timeout_s=timeout_s,
+            )
+        except _HINT_FAILURES as exc:
+            # Soft, not silent: one line per run says the hints are missing
+            # and why, instead of one per segment or none at all.
+            if not noted:
+                sys.stderr.write(
+                    f"narration hints skipped, structural defaults kept: "
+                    f"{type(exc).__name__}: {exc}\n"
+                )
+                noted = True
+            hint = {}
         out.append(merge_llm_hint(seg, hint) if hint else seg)
     return out
 
