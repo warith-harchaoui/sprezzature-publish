@@ -74,7 +74,10 @@ def test_the_old_module_name_still_resolves(elsewhere) -> None:
 def test_the_faq_drafter_calls_the_configured_server(elsewhere) -> None:
     drafter = faq.model_drafter(no_cache=True)
     assert drafter is not None
-    drafter("Say a.")
+    # The fake server's reply is not a drafted answer, so the drafter refuses
+    # it; the call it made first is what this case checks.
+    with pytest.raises(ValueError, match="not JSON"):
+        drafter("Say a.")
     _only_chat_completions(elsewhere)
 
 

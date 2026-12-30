@@ -36,10 +36,10 @@ def fixed_model(monkeypatch) -> str:
 
 def test_plain_names_the_model_it_asked_for(fixed_model, monkeypatch, capsys) -> None:
     monkeypatch.setattr(plain_language, "_llm_chat", _unreachable)
-    with pytest.raises(SystemExit) as exit_:
+    # rewrite() raises since /v1/plain answers 502 with it; main() exits 2.
+    with pytest.raises(RuntimeError) as raised:
         plain_language.rewrite("Leverage our synergies today.", lang="en")
-    assert exit_.value.code == 2
-    err = capsys.readouterr().err
+    err = str(raised.value)
     assert f"`{fixed_model}`" in err
     assert "Cannot reach the OpenAI-compatible server at" in err
     assert "ollama pull" not in err and "best-engine-ai-helper pull" not in err
