@@ -1102,7 +1102,7 @@ class TestTheProbeDoesNotManufactureAnAbsence:
     property:
 
     * the deadline has to be longer than the slowest import it is pointed at,
-      **and** it has to be the one that reaches ``subprocess.run``. A
+      **and** it has to be the one that reaches ``osh.system``. A
       constant no call site passes is a limit nothing applies, which looks
       exactly like a limit that works;
     * a deadline reached anyway must not be read as "absent". A wrapper still
@@ -1147,7 +1147,7 @@ class TestTheProbeDoesNotManufactureAnAbsence:
         def too_slow(*args, **kwargs):
             raise subprocess.TimeoutExpired(cmd=args[0], timeout=kwargs.get("timeout", 0))
 
-        monkeypatch.setattr(subprocess, "run", too_slow)
+        monkeypatch.setattr(narrate_post.osh, "system", too_slow)
 
         assert narrate_post._engine_is_available("chatterbox") is True
         # And it says so, rather than carrying on in silence: the reader has
@@ -1162,7 +1162,6 @@ class TestTheProbeDoesNotManufactureAnAbsence:
         "available" to it would push a certain failure one step later for no
         gain.
         """
-        import subprocess
 
         import narrate_post
 
@@ -1171,7 +1170,7 @@ class TestTheProbeDoesNotManufactureAnAbsence:
         def cannot_start(*args, **kwargs):
             raise OSError("no such file")
 
-        monkeypatch.setattr(subprocess, "run", cannot_start)
+        monkeypatch.setattr(narrate_post.osh, "system", cannot_start)
 
         assert narrate_post._engine_is_available("chatterbox") is False
 
@@ -1200,7 +1199,6 @@ class TestTheProbeDoesNotManufactureAnAbsence:
         beside the hard-coded one it was meant to replace -- survives review
         easily, because both numbers look right.
         """
-        import subprocess
 
         import narrate_post
 
@@ -1211,7 +1209,7 @@ class TestTheProbeDoesNotManufactureAnAbsence:
             seen.update(kwargs)
             raise OSError("stop here; the deadline is what we came for")
 
-        monkeypatch.setattr(subprocess, "run", record)
+        monkeypatch.setattr(narrate_post.osh, "system", record)
         narrate_post._engine_is_available("chatterbox")
 
         assert seen.get("timeout") == narrate_post.ENGINE_PROBE_TIMEOUT_S

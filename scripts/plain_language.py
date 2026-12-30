@@ -65,7 +65,6 @@ Author
 
 from __future__ import annotations
 
-import hashlib
 import os
 import sys
 from pathlib import Path
@@ -73,6 +72,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import click
+import os_helper as osh
 from _click import run_command, sprezzature_command  # noqa: E402
 
 from sprezzature_publish._contract import guard  # noqa: E402
@@ -148,12 +148,10 @@ def _cache_key(text: str, grade: int, lang: str, preserve: list[str], model: str
     str
         32 hex characters suitable as a filename stem.
     """
-    h = hashlib.sha256()
     # ``\x00`` separators avoid ambiguity when an input contains a delimiter.
-    h.update(f"{text}\x00{grade}\x00{lang}\x00".encode())
-    h.update("\x01".join(sorted(preserve)).encode("utf-8"))
-    h.update(f"\x00{model}".encode())
-    return h.hexdigest()[:32]
+    # SHA-256, not os-helper's BLAKE2b default: the memo is keyed on it.
+    key = f"{text}\x00{grade}\x00{lang}\x00" + "\x01".join(sorted(preserve)) + f"\x00{model}"
+    return osh.hash_string(key, size=32, algorithm="sha256")
 
 
 # The read/write pair is gone; :func:`_cache_key` above is what remains of it,

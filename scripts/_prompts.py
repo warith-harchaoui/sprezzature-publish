@@ -6,10 +6,7 @@ and a ``template`` Python format-string. ``load_prompt(name)`` returns
 the assembled template with the meta-fields pre-substituted; the caller
 supplies the runtime fields (e.g. ``latex_src``).
 
-YAML is parsed with ``yaml.safe_load`` if PyYAML is installed; otherwise
-a minimal stdlib parser handles the subset we use (scalars, multiline
-``|`` blocks, ``-`` lists). The fallback keeps the prompts script
-zero-dep for users who skip the ``--ai`` path.
+YAML is parsed with ``yaml.safe_load``; PyYAML is a base dependency.
 
 Author
 ------
@@ -18,9 +15,10 @@ Author
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 from typing import Any
+
+import yaml
 
 # Default lookup directory — used when callers do not pass an explicit
 # ``prompts_dir`` argument. Resolves to the prompts/ folder next to this
@@ -31,59 +29,12 @@ PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
 
 
 def _load_yaml(text: str) -> dict[str, Any]:
-    """Use PyYAML if available; otherwise fall back to a tiny parser."""
-    try:
-        import yaml  # type: ignore
-
-        return yaml.safe_load(text)
-    except ImportError:
-        return _yaml_lite(text)
-
-
-def _yaml_lite(text: str) -> dict[str, Any]:
-    """
-    Parse the subset of YAML we use: top-level scalar/list/multiline-block
-    entries. No anchors, no flow style, no nested maps. Good enough for the
-    prompt files; falls over on anything else.
-    """
-    data: dict[str, Any] = {}
-    lines = text.splitlines()
-    i = 0
-    while i < len(lines):
-        line = lines[i].rstrip()
-        if not line or line.startswith("#"):
-            i += 1
-            continue
-        m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*):\s*(.*)$", line)
-        if not m:
-            i += 1
-            continue
-        key, rest = m.group(1), m.group(2)
-        if rest == "|":
-            # Multiline block — collect indented lines.
-            block_lines: list[str] = []
-            i += 1
-            while i < len(lines) and (lines[i].startswith("  ") or not lines[i].strip()):
-                block_lines.append(lines[i][2:] if lines[i].startswith("  ") else lines[i])
-                i += 1
-            data[key] = "\n".join(block_lines).rstrip() + "\n"
-        elif rest == "":
-            # Possibly a list; peek at the next line.
-            items: list[str] = []
-            i += 1
-            while i < len(lines) and lines[i].lstrip().startswith("- "):
-                items.append(lines[i].lstrip()[2:])
-                i += 1
-            data[key] = items if items else ""
-        else:
-            data[key] = rest
-            i += 1
-    return data
+    """Parse one prompt file with ``yaml.safe_load``."""
+    return yaml.safe_load(text)
 
 
 # Cache of the shared writing-standards block, keyed by the directory it was
-# found in. Loaded lazily so the zero-dep path never touches it unless a prompt
-# actually references ``{writing_rules}``.
+# found in. Loaded lazily, only when a prompt references ``{writing_rules}``.
 _WRITING_RULES_CACHE: dict[Path, str] = {}
 
 

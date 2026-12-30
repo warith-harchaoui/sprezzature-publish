@@ -83,7 +83,6 @@ Author
 
 from __future__ import annotations
 
-import hashlib
 import html
 import json
 import math
@@ -98,6 +97,7 @@ from pathlib import Path
 from typing import Any
 
 import click
+import os_helper as osh
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _click import FormatChoice, run_command, sprezzature_command  # noqa: E402
@@ -1356,7 +1356,8 @@ def model_drafter(no_cache: bool = False) -> Drafter | None:
         return raw
 
     def chat(prompt: str) -> str:
-        digest = hashlib.sha256(f"{model}\x00{prompt}".encode()).hexdigest()[:32]
+        # SHA-256, not os-helper's BLAKE2b default: the memo is keyed on it.
+        digest = osh.hash_string(f"{model}\x00{prompt}", size=32, algorithm="sha256")
         return str(
             memoized(
                 "faq",

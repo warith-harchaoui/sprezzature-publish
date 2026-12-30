@@ -6,6 +6,15 @@ versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [1.11.0] — unreleased
 
+### Changed
+
+- `narrate` probes and runs its engine wrapper through `os_helper.system`.
+  The model memo keys go through `os_helper.hash_string` with SHA-256, so
+  every reply already stored is found again. The floor rises to
+  `os-helper>=5.0.0`.
+- The prompt loader reads YAML with PyYAML alone. The stdlib fallback parser
+  is gone: PyYAML is a base dependency.
+
 ### Changed (breaking)
 
 The command lines follow the suite's CLI contract (lot 7, 2026-12-28), which

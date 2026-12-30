@@ -93,8 +93,8 @@ def test_version_flag() -> None:
     assert _version() in proc.stdout
 
 
-def test_prompts_load_without_pyyaml() -> None:
-    """The YAML loader fallback (_yaml_lite) handles our prompt files."""
+def test_prompts_load() -> None:
+    """The prompt files parse, and their rules come back numbered."""
     sys.path.insert(0, str(REPO_ROOT / "scripts"))
     from _prompts import load_prompt  # type: ignore
 

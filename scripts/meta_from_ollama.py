@@ -74,7 +74,6 @@ Author
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
@@ -85,6 +84,7 @@ sys.path.insert(0, str(_PathHelper(__file__).resolve().parent))
 from pathlib import Path
 
 import click
+import os_helper as osh
 from _click import run_command, sprezzature_command  # noqa: E402
 from os_helper.envelope import emit  # noqa: E402
 
@@ -189,10 +189,10 @@ def _cache_key(goal: str, page_text: str, site_name: str, lang: str, model: str)
     str
         32 hex characters suitable as a filename stem.
     """
-    h = hashlib.sha256()
     # NUL separators avoid ambiguity when one input contains a delimiter.
-    h.update(f"{goal}\x00{page_text}\x00{site_name}\x00{lang}\x00{model}".encode())
-    return h.hexdigest()[:32]
+    # SHA-256, not os-helper's BLAKE2b default: the memo is keyed on it.
+    key = f"{goal}\x00{page_text}\x00{site_name}\x00{lang}\x00{model}"
+    return osh.hash_string(key, size=32, algorithm="sha256")
 
 
 # The read/write pair that used to live here is gone, and :func:`_cache_key`

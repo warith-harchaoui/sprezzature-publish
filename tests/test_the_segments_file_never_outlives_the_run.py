@@ -35,7 +35,7 @@ def test_the_segments_file_goes_even_when_the_wrapper_cannot_start(tmp_path, mon
     def cannot_start(*_args, **_kwargs):
         raise FileNotFoundError("no-such-wrapper")
 
-    monkeypatch.setattr(narrate_post.subprocess, "run", cannot_start)
+    monkeypatch.setattr(narrate_post.osh, "system", cannot_start)
     with pytest.raises(FileNotFoundError):
         narrate_post.run_engine(
             "kokoro",

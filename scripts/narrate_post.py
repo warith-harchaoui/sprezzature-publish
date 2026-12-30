@@ -95,6 +95,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import click
+import os_helper as osh
 
 
 def _llm_chat(*args: Any, **kwargs: Any) -> Any:
@@ -445,13 +446,8 @@ def _engine_is_available(engine: str, python: str = sys.executable) -> bool:
     if command is None:
         return False
     try:
-        proc = subprocess.run(
-            command + ["--check"],
-            capture_output=True,
-            text=True,
-            timeout=ENGINE_PROBE_TIMEOUT_S,
-        )
-        return proc.returncode == 0
+        proc = osh.system(command + ["--check"], check_exitcode=False, timeout=ENGINE_PROBE_TIMEOUT_S)
+        return proc["code"] == 0
     except subprocess.TimeoutExpired:
         print(
             f"note: the {engine} probe did not answer in "
@@ -635,7 +631,7 @@ def run_engine(
         cmd += ["--select", str(select)]
 
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True)
+        proc = osh.system(cmd, check_exitcode=False)
     finally:
         # Clean the segments scratch file regardless of outcome, a wrapper
         # that cannot even start included. A failed unlink is not worth
@@ -644,20 +640,20 @@ def run_engine(
             segments_file.unlink()
         except OSError:
             pass
-    if proc.returncode != 0:
+    if proc["code"] != 0:
         raise RuntimeError(
-            f"{engine} wrapper exited {proc.returncode}\n"
-            f"stdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
+            f"{engine} wrapper exited {proc['code']}\n"
+            f"stdout:\n{proc['out']}\nstderr:\n{proc['err']}"
         )
     # The wrapper prints one JSON object on the last non-empty line.
     last_line: str = next(
-        (line for line in reversed(proc.stdout.splitlines()) if line.strip()),
+        (line for line in reversed(proc["out"].splitlines()) if line.strip()),
         "",
     )
     try:
         return json.loads(last_line)
     except json.JSONDecodeError as e:
-        raise RuntimeError(f"{engine} wrapper returned non-JSON output:\n{proc.stdout}") from e
+        raise RuntimeError(f"{engine} wrapper returned non-JSON output:\n{proc['out']}") from e
 
 
 # ── CLI ────────────────────────────────────────────────────────────────────

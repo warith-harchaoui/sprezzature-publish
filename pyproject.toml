@@ -44,7 +44,11 @@ dependencies = [
     # shared by the whole suite since 4.4.0 instead of one copy per brick.
     # `import os_helper.envelope` is lazy: it loads click and the standard
     # library, never requests or yaml, so the lint stays light.
-    "os-helper>=4.4.0",
+    # The floor is 5.0.0 since 2026-12-30: the memo keys go through
+    # `os_helper.hash_string(..., algorithm="sha256")` and the engine
+    # wrappers run through `os_helper.system` with `timeout=`, both first
+    # shipped there.
+    "os-helper>=5.0.0",
 
     # ------------------------------------------------- une seule installation
     # Folded in from the extras on 2026-11-01. The base was 1
