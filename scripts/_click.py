@@ -243,7 +243,10 @@ def run_command(cmd: click.Command, argv: Sequence[str] | None = None) -> int:
       ``--help`` / ``--version`` ``Exit`` events into the conventional
       :class:`SystemExit` the argparse parsers used to raise, so the
       pre-existing tests that wrap ``main()`` in
-      ``pytest.raises(SystemExit)`` keep working.
+      ``pytest.raises(SystemExit)`` keep working;
+    * prints any other :class:`click.ClickException` the body raises as one
+      ``Error:`` line on stderr and returns its ``exit_code``, rather than
+      let a traceback reach the user.
 
     Parameters
     ----------
@@ -256,8 +259,9 @@ def run_command(cmd: click.Command, argv: Sequence[str] | None = None) -> int:
     Returns
     -------
     int
-        Process exit code returned by the command body, or ``0`` when the
-        body returned ``None``.
+        Process exit code returned by the command body, ``0`` when the
+        body returned ``None``, or the ``exit_code`` of a
+        :class:`click.ClickException` the body raised.
     """
     prog_name: str | None = getattr(cmd, "_sprezzature_prog_name", None)
     try:
@@ -267,14 +271,20 @@ def run_command(cmd: click.Command, argv: Sequence[str] | None = None) -> int:
         # raise ``SystemExit(2)`` so callers (and tests) see a familiar
         # exit signal.
         exc.show()
-        raise SystemExit(2)
+        raise SystemExit(2) from None
+    except click.ClickException as exc:
+        # Any other anticipated failure a body raises (BadParameter outside
+        # parsing, FileError, a plain ClickException): one ``Error:`` line
+        # on stderr and its own exit code, as standalone mode would do.
+        exc.show()
+        return exc.exit_code
     except click.exceptions.Abort:
         # Ctrl-C inside a prompt; map to the conventional 130 exit.
-        raise SystemExit(130)
+        raise SystemExit(130) from None
     except click.exceptions.Exit as exc:
         # --help and --version raise this with code 0 in non-standalone
         # mode. Propagate as SystemExit so the test harness sees it.
-        raise SystemExit(exc.exit_code)
+        raise SystemExit(exc.exit_code) from None
     if result is None:
         return 0
     if isinstance(result, int):

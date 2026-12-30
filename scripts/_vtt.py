@@ -36,6 +36,7 @@ Author
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, replace
 
@@ -45,6 +46,11 @@ _TIME = r"(?:(?P<{p}h>\d+):)?(?P<{p}m>\d{{2}}):(?P<{p}s>\d{{2}})[.,](?P<{p}ms>\d
 TIMESTAMP_RE = re.compile(
     _TIME.format(p="") + r"\s*-->\s*" + _TIME.format(p="e"),
 )
+
+#: Milliseconds added before truncating a timestamp, to absorb the error of
+#: ``seconds * 1000`` in binary floating point. Far below a millisecond, so
+#: it never turns a truncation into a rounding.
+_FLOAT_EPSILON_MS = 1e-6
 
 #: A voice tag introducing a speaker: ``<v Ada Lovelace>Hello``.
 VOICE_RE = re.compile(r"^<v\s+([^>]+)>\s*")
@@ -198,7 +204,9 @@ def format_timestamp(seconds: float, *, srt: bool = False) -> str:
     # has not reached. The narration path had worked this out and the caption
     # path had not; consolidating the two meant picking the one with a
     # reason, not the one that was written first.
-    total_ms = max(0, int(seconds * 1000))
+    # The epsilon is for binary floating point only: ``1.001 * 1000`` is
+    # ``1000.9999999999999``, and a bare truncation wrote ``1.000``.
+    total_ms = max(0, math.floor(seconds * 1000 + _FLOAT_EPSILON_MS))
     hours, rest = divmod(total_ms, 3_600_000)
     minutes, rest = divmod(rest, 60_000)
     secs, millis = divmod(rest, 1000)

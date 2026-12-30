@@ -44,6 +44,7 @@ from __future__ import annotations
 import filecmp
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -124,17 +125,32 @@ def install(source: Path, target: Path) -> Path | None:
         backup lands beside the skills directory rather than inside it: a
         folder left within it is itself read as a skill, which is how a
         superseded copy comes back to life.
+
+        The new copy is made beside the skills directory first and only
+        then swapped in, so a copy that fails (a full disk) leaves the
+        installed skill where it was.
     """
-    moved: Path | None = None
-    if target.exists():
-        backups = target.parent.parent / "skills-superseded"
-        backups.mkdir(parents=True, exist_ok=True)
-        moved = backups / target.name
-        if moved.exists():
-            shutil.rmtree(moved)
-        shutil.move(str(target), str(moved))
     target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(source, target, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    staging = Path(tempfile.mkdtemp(prefix=f".{target.name}-", dir=target.parent.parent))
+    try:
+        fresh = staging / target.name
+        shutil.copytree(source, fresh, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        moved: Path | None = None
+        if target.exists() or target.is_symlink():
+            backups = target.parent.parent / "skills-superseded"
+            backups.mkdir(parents=True, exist_ok=True)
+            moved = backups / target.name
+            # A previous backup that is a symlink (a skill once linked to a
+            # checkout) is unlinked: rmtree refuses it, following it would
+            # empty the checkout.
+            if moved.is_symlink() or moved.is_file():
+                moved.unlink()
+            elif moved.exists():
+                shutil.rmtree(moved)
+            shutil.move(str(target), str(moved))
+        shutil.move(str(fresh), str(target))
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
     return moved
 
 

@@ -110,6 +110,39 @@ def test_a_reinstall_moves_the_old_copy_out_of_the_skills_folder(tmp_path: Path)
     assert moved is not None and skills not in moved.parents
 
 
+def test_a_backup_that_is_a_symlink_is_replaced_not_followed(tmp_path: Path) -> None:
+    # A user who once linked the skill to a checkout leaves a symlink as the
+    # backup; rmtree refuses one, and following it would empty the checkout.
+    skills = tmp_path / ".claude" / "skills"
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    (checkout / "SKILL.md").write_text("mine\n", encoding="utf-8")
+    backups = tmp_path / ".claude" / "skills-superseded"
+    backups.mkdir(parents=True)
+    (backups / BRICK).symlink_to(checkout, target_is_directory=True)
+    skill.install(skill.skill_path(), skills / BRICK)
+    skill.install(skill.skill_path(), skills / BRICK)
+    assert (checkout / "SKILL.md").read_text(encoding="utf-8") == "mine\n"
+    assert not (backups / BRICK).is_symlink()
+
+
+def test_a_failed_copy_leaves_the_installed_skill_in_place(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    skills = tmp_path / ".claude" / "skills"
+    skill.install(skill.skill_path(), skills / BRICK)
+
+    def full_disk(*args: object, **kwargs: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(skill.shutil, "copytree", full_disk)
+    with pytest.raises(OSError):
+        skill.install(skill.skill_path(), skills / BRICK)
+    assert (skills / BRICK / "SKILL.md").is_file()
+    # Nothing half-copied is left where the agent reads skills.
+    assert sorted(p.name for p in skills.iterdir()) == [BRICK]
+
+
 def test_the_module_loads_without_a_command_line_library() -> None:
     # The package's __init__ exports skill_path from _skill.py, so a click
     # import here would make `import sprezzature_<brick>` load click -- which
