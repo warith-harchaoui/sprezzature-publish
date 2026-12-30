@@ -44,7 +44,6 @@ from __future__ import annotations
 import filecmp
 import shutil
 import sys
-import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -131,7 +130,11 @@ def install(source: Path, target: Path) -> Path | None:
         installed skill where it was.
     """
     target.parent.mkdir(parents=True, exist_ok=True)
-    staging = Path(tempfile.mkdtemp(prefix=f".{target.name}-", dir=target.parent.parent))
+    # Beside the skills directory, on its disk, so the swap is a rename; a
+    # fixed name, so a staging folder left by a killed install is cleared here.
+    staging = target.parent.parent / f".{target.name}-installing"
+    shutil.rmtree(staging, ignore_errors=True)
+    staging.mkdir()
     try:
         fresh = staging / target.name
         shutil.copytree(source, fresh, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
