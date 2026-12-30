@@ -176,7 +176,8 @@ def run(do_install: bool, agent: str, show_path: bool, home: Path | None = None)
     head = diffs[0] if len(diffs) == 1 else f"{len(diffs)} files differ"
     print(f"{SKILL_NAME}: {head} ({target})")
     if not do_install:
-        print("Pass --install to copy the shipped skill there.")
+        # A hint, not the answer: stderr, so stdout keeps the result alone (lot 7).
+        print("Pass --install to copy the shipped skill there.", file=sys.stderr)
         return 0
     moved = install(source, target)
     where = f"; the previous copy is at {moved}" if moved else ""
