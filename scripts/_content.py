@@ -476,7 +476,13 @@ class _Reader(HTMLParser):
                 or tag == "button"
                 or (tag == "input" and a.get("type", "").lower() in {"submit", "button"})
                 or role in _INTERACTIVE_ROLES
-                or (tabindex.lstrip("-").isdigit() and int(tabindex) >= 0 and tag != "a")
+                # ASCII digits only: ``"²".isdigit()`` is true and ``int("²")``
+                # raises, and a browser reads no other digits in a tabindex.
+                or (
+                    re.fullmatch(r"-?[0-9]+", tabindex) is not None
+                    and int(tabindex) >= 0
+                    and tag != "a"
+                )
                 or "onclick" in a
             )
             if interactive:
