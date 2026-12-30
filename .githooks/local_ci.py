@@ -23,13 +23,21 @@ Optional ``.githooks/ci-local.yaml``::
 The same file is copied verbatim into every repository of the suite; the hub
 test ``test_every_repository_runs_the_same_local_ci`` keeps the copies equal.
 
+A green run is also what GitHub shows: since Actions is switched off, the
+commit gets a ``local-ci`` commit status, posted with ``gh``. The hook runs
+before the push, when GitHub does not know the commit yet, so a detached
+child waits for it (jittered pauses, a handful of tries) and posts once.
+``LOCAL_CI_NO_STATUS=1`` skips the status.
+
 Usage: as the pre-push hook (reads git's refs on stdin), or by hand,
-``python .githooks/local_ci.py [REV]``.
+``python .githooks/local_ci.py [REV]`` (posts the status when REV is already
+on GitHub), ``python .githooks/local_ci.py --post-status SHA...``.
 """
 
 from __future__ import annotations
 
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -44,6 +52,11 @@ WORKFLOW = Path(".github/workflows/ci.yml")
 CONFIG = Path(".githooks/ci-local.yaml")
 ZERO_SHA = re.compile(r"^0+$")
 INSTALL_LINE = re.compile(r"^(sudo\s+)?(python\d*(\.\d+)?\s+-m\s+)?(pip|uv\s+pip|apt-get)\b")
+STATUS_CONTEXT = "local-ci"
+STATUS_TRIES = 5
+STATUS_BASE_S = 5.0
+STATUS_CAP_S = 300.0
+STATUS_LOG = "local-ci-status.log"
 
 
 def git(*args: str, cwd: Path) -> str:
@@ -201,8 +214,61 @@ def run_ci(root: Path, sha: str) -> bool:
         shutil.rmtree(base, ignore_errors=True)
 
 
+def status_command(sha: str) -> list[str]:
+    """The ``gh`` call that marks ``sha`` green; gh fills owner/repo from the remote."""
+    return [
+        "gh", "api", "--silent", "-X", "POST", f"repos/{{owner}}/{{repo}}/statuses/{sha}",
+        "-f", "state=success",
+        "-f", f"context={STATUS_CONTEXT}",
+        "-f", "description=local CI green on this machine (.githooks/local_ci.py)",
+    ]  # fmt: skip
+
+
+def backoff_s(attempt: int) -> float:
+    """Full-jitter exponential backoff: never a fixed interval against GitHub."""
+    return random.uniform(0, min(STATUS_CAP_S, STATUS_BASE_S * 2**attempt))
+
+
+def post_status(root: Path, sha: str) -> bool:
+    """Post the green status, waiting first for the push to land on GitHub."""
+    for attempt in range(STATUS_TRIES):
+        time.sleep(STATUS_BASE_S + backoff_s(attempt))
+        try:
+            done = subprocess.run(status_command(sha), cwd=root, capture_output=True, text=True)
+        except OSError as exc:
+            print(f"[local-ci] gh unavailable ({exc}), no status for {sha[:8]}", flush=True)
+            return False
+        if done.returncode == 0:
+            print(f"[local-ci] status {STATUS_CONTEXT}=success posted on {sha[:8]}", flush=True)
+            return True
+        print(f"[local-ci] try {attempt + 1}: {done.stderr.strip()[:200]}", flush=True)
+    print(f"[local-ci] gave up posting the status on {sha[:8]}", flush=True)
+    return False
+
+
+def post_status_detached(root: Path, shas: list[str]) -> None:
+    """Hand the statuses to a child that outlives the hook, so the push goes on."""
+    if os.environ.get("LOCAL_CI_NO_STATUS") or not shas:
+        return
+    log = Path(git("rev-parse", "--absolute-git-dir", cwd=root)) / STATUS_LOG
+    with log.open("a") as out:
+        subprocess.Popen(
+            [sys.executable, str(Path(__file__).resolve()), "--post-status", *shas],
+            cwd=root, stdout=out, stderr=subprocess.STDOUT, start_new_session=True,
+        )  # fmt: skip
+    print(f"[local-ci] the green status is posted once GitHub has the commit (log: {log})")
+
+
+def on_github(root: Path, sha: str) -> bool:
+    remote = git("ls-remote", "origin", cwd=root).split()
+    return sha in remote[::2]
+
+
 def main(argv: list[str]) -> int:
     root = Path(git("rev-parse", "--show-toplevel", cwd=Path.cwd()))
+    if argv[:1] == ["--post-status"]:
+        posted = [post_status(root, sha) for sha in argv[1:]]  # every sha, even after a miss
+        return 0 if all(posted) else 1
     if argv:
         shas = [git("rev-parse", argv[0], cwd=root)]
     else:
@@ -212,6 +278,10 @@ def main(argv: list[str]) -> int:
         if not run_ci(root, sha):
             print("[local-ci] push refused.")
             return 1
+    if not argv:
+        post_status_detached(root, shas)
+    elif not os.environ.get("LOCAL_CI_NO_STATUS") and on_github(root, shas[0]):
+        return 0 if post_status(root, shas[0]) else 1
     return 0
 
 
