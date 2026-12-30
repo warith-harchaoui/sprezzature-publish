@@ -343,15 +343,18 @@ def plain(request: PlainRequest) -> dict:
         )
     from sprezzature_publish_scripts.plain_language import rewrite
 
-    return {
-        "text": rewrite(
+    try:
+        text = rewrite(
             request.text,
             target_grade=request.target_grade,
             lang=request.lang,
             preserve=request.preserve or None,
-        ),
-        "draft": True,
-    }
+        )
+    except RuntimeError as exc:
+        # The model server is upstream of this process: a gateway error,
+        # fixed by starting that server rather than by retrying here.
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {"text": text, "draft": True}
 
 
 # ── What the site is for: CTAs, FAQ, the joint report ──────────────────────

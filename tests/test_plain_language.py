@@ -132,13 +132,12 @@ class TestRewrite:
         assert out == short_reply
         assert mock_post.call_count == 2
 
-    def test_connection_error_exits_two(self, fresh_cache):
+    def test_connection_error_raises_runtime_error(self, fresh_cache):
         import requests as real_requests
 
         with patch("requests.post", side_effect=real_requests.exceptions.ConnectionError()):
-            with pytest.raises(SystemExit) as excinfo:
+            with pytest.raises(RuntimeError):
                 pl.rewrite("text", lang="en", model="m")
-        assert excinfo.value.code == 2
 
 
 # ── main() ──────────────────────────────────────────────────────────────────

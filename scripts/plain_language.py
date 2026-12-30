@@ -265,8 +265,9 @@ def rewrite(
 
     Raises
     ------
-    SystemExit
-        With code ``2`` when the model server is unreachable.
+    RuntimeError
+        When the model server is unreachable; the message names the server
+        and how to start it. The command line turns it into exit ``2``.
 
     Examples
     --------
@@ -301,8 +302,9 @@ def rewrite(
             # best_engine_ai_helper.llm.chat wraps both connection failures and
             # HTTP error responses into RuntimeError (not requests.exceptions.*)
             # regardless of backend, so both cases are one except clause now.
-            sys.stderr.write(unreachable_hint(model, e) + "\n")
-            sys.exit(2)
+            # Raised, not exited: the HTTP route turns it into a 502 and the
+            # command line into exit 2, and neither owns the other's choice.
+            raise RuntimeError(unreachable_hint(model, e)) from e
 
         # Length sanity check — if the model overshot, re-ask once with a tighter
         # instruction. We do not loop; one retry is the right balance between
@@ -414,12 +416,17 @@ def _cli(
     preserve_list: list[str] = [t.strip() for t in preserve.split(",") if t.strip()]
 
     # ``rewrite`` resolves the model via ``pick_default_model``.
-    out = rewrite(
-        text,
-        target_grade=target_grade,
-        lang=lang,
-        preserve=preserve_list,
-    )
+    try:
+        out = rewrite(
+            text,
+            target_grade=target_grade,
+            lang=lang,
+            preserve=preserve_list,
+        )
+    except RuntimeError as e:
+        # The model server is unreachable: exit 2, as this command always has.
+        sys.stderr.write(f"{e}\n")
+        return 2
 
     sys.stdout.write(out)
     if not out.endswith("\n"):
