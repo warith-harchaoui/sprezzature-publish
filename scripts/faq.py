@@ -450,28 +450,43 @@ def stage_of(question: str) -> str:
     return LEARN
 
 
+def parse_hint(raw: str) -> Question | None:
+    """One hint line as a question, an optional ``,count`` after it.
+
+    ``None`` for a blank line, a ``#`` comment or a line of fewer than three
+    words. The count is ASCII digits after a comma, a semicolon or a tab;
+    anything else after the separator stays part of the question, so a
+    superscript (``"…,²"``) is read as text, never handed to ``int``. The
+    file reader and the ``/v1/faq`` route share this one parser.
+
+    >>> q = parse_hint("Is Acme free,12")
+    >>> (q.text, q.count)
+    ('Is Acme free?', 12)
+    """
+    line = raw.strip().strip('"')
+    if not line or line.startswith("#"):
+        return None
+    count = 0
+    m = re.match(r"^(.*?)[,;\t]\s*([0-9]+)\s*$", line)
+    if m:
+        line, count = m.group(1).strip().strip('"'), int(m.group(2))
+    if len(line.split()) < 3:
+        return None
+    if not line.endswith("?"):
+        line = line.rstrip(".") + ("?" if not re.search(r"\s\?$", line) else "")
+    return Question(line, stage_of(line), "hint", count)
+
+
 def read_hints(path: Path) -> list[Question]:
     """One question per line, an optional ``,count`` after it.
 
     Source-agnostic on purpose: an analytics export, a site-search log, a
-    support inbox and sales notes all reduce to this. Lines that are not
-    questions (no ``?``, fewer than three words) are skipped.
+    support inbox and sales notes all reduce to this. Each line goes through
+    :func:`parse_hint`, which skips blanks, comments and lines of fewer than
+    three words.
     """
-    out: list[Question] = []
-    for raw in path.read_text(encoding="utf-8").splitlines():
-        line = raw.strip().strip('"')
-        if not line or line.startswith("#"):
-            continue
-        count = 0
-        m = re.match(r"^(.*?)[,;\t]\s*(\d+)\s*$", line)
-        if m:
-            line, count = m.group(1).strip().strip('"'), int(m.group(2))
-        if len(line.split()) < 3:
-            continue
-        if not line.endswith("?"):
-            line = line.rstrip(".") + ("?" if not re.search(r"\s\?$", line) else "")
-        out.append(Question(line, stage_of(line), "hint", count))
-    return out
+    parsed = (parse_hint(raw) for raw in path.read_text(encoding="utf-8").splitlines())
+    return [q for q in parsed if q is not None]
 
 
 def objection_questions(product: str, plan: CtaPlan | None, lang: str) -> list[Question]:

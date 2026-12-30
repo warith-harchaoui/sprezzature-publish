@@ -491,26 +491,22 @@ def build_faq_route(request: FaqRequest) -> dict:
     their FAQPage markup are checked instead. Nothing is written.
     """
     from sprezzature_publish_scripts.faq import (
-        Question,
         audit_faq,
         build_faq,
         faq_jsonld,
         model_drafter,
+        parse_hint,
         render_faq_html,
         render_faq_markdown,
-        stage_of,
     )
 
     pages = _read_pages(request.pages)
     if request.audit:
         return {"findings": _findings(audit_faq(pages))}
     plan = _plan(request.ctas)
-    hints = []
-    for raw in request.hints:
-        text, _, count = raw.rpartition(",")
-        if not (text and count.strip().isdigit()):
-            text, count = raw, "0"
-        hints.append(Question(text.strip(), stage_of(text), "hint", int(count)))
+    # The file reader's own parser, so a hint means the same over HTTP.
+    parsed = (parse_hint(raw) for raw in request.hints)
+    hints = [q for q in parsed if q is not None]
     chat = model_drafter() if request.llm else None
     built = build_faq(pages, plan, hints, top=request.top, lang=request.lang, chat=chat)
     body: dict = {
