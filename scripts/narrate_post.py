@@ -634,12 +634,16 @@ def run_engine(
     if select is not None:
         cmd += ["--select", str(select)]
 
-    proc = subprocess.run(cmd, capture_output=True, text=True)
-    # Clean the segments scratch file regardless of outcome.
     try:
-        segments_file.unlink()
-    except OSError:
-        pass
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+    finally:
+        # Clean the segments scratch file regardless of outcome, a wrapper
+        # that cannot even start included. A failed unlink is not worth
+        # hiding the wrapper's own error behind.
+        try:
+            segments_file.unlink()
+        except OSError:
+            pass
     if proc.returncode != 0:
         raise RuntimeError(
             f"{engine} wrapper exited {proc.returncode}\n"
