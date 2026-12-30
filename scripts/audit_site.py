@@ -25,6 +25,11 @@ is findable and shareable: ``<title>``, ``description``, ``canonical``,
 ``lang``, ``viewport``, the Open Graph set, the Twitter Card, JSON-LD,
 ``theme-color``, and the icon / manifest links.
 
+Per page, first paint (``SITE020``-``SITE024``, in :mod:`_speed`): the
+Tailwind Play CDN, Google Fonts CSS, ``@font-face`` without
+``font-display`` (inline or in a linked local stylesheet), the hero image's
+priority and size, the images that should wait (``loading="lazy"``).
+
 Per site (``SITE1xx``) — the files that live beside the pages:
 ``robots.txt`` (and whether it names the sitemap), ``sitemap.xml`` (and
 whether it still matches the pages on disk), ``llms.txt``, a feed, and the
@@ -161,6 +166,7 @@ from pathlib import Path
 import click
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _speed as speed  # noqa: E402
 from _click import FormatChoice, run_command, sprezzature_command  # noqa: E402
 from os_helper.envelope import emit  # noqa: E402
 from site_indexes import (  # noqa: E402
@@ -231,6 +237,7 @@ class PageFacts:
     folk_tags: list[tuple[str, int]] = field(default_factory=list)  # (name, line)
     has_jsonld: bool = False
     has_head: bool = False
+    speed: speed.SpeedFacts = field(default_factory=speed.SpeedFacts)  # SITE020-024
 
 
 class HeadScanner(HTMLParser):
@@ -308,6 +315,7 @@ def scan_page(text: str) -> PageFacts:
     scanner = HeadScanner()
     scanner.feed(text)
     scanner.close()
+    scanner.facts.speed = speed.scan(text)
     return scanner.facts
 
 
@@ -500,7 +508,15 @@ def audit_page(where: str, facts: PageFacts, *, have_base_url: bool) -> list[Fin
                 "",
             )
         )
+
+    # ── First paint on a slow phone (scripts/_speed.py) ───────────────
+    out.extend(as_findings(speed.audit(where, facts.speed)))
     return out
+
+
+def as_findings(found: list[speed.SpeedFinding]) -> list[Finding]:
+    """The first-paint findings as audit findings: warnings, every one."""
+    return [Finding(f.path, f.line, f.rule, WARNING, f.message, f.remedy) for f in found]
 
 
 # ── Per-site rules ─────────────────────────────────────────────────────────
@@ -1253,6 +1269,7 @@ def audit(
                 f.rule in {"SITE013", "SITE014", "SITE015"} for f in page_findings
             )
 
+        findings.extend(as_findings(speed.audit_linked_font_faces(pages, root)))
         findings.extend(audit_indexes(root, base_url))
         findings.extend(audit_icon_files(root))
 

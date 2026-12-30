@@ -43,6 +43,21 @@ picture, see `seo-essentials.md`. For what to put in each tag, see
 | `SITE016` | folk GEO tags | **Deliberately no spec — that is the finding.** `ai-content`, `ai-overview-priority`, `geo-ranking`, `ai-index`, `llm-content` appear in blog posts and in no specification. Google's own [AI features and your website](https://developers.google.com/search/docs/appearance/ai-features) names no such tag. `--fix` removes them. |
 | `SITE017` | absolute `canonical`, `og:image`, `og:url` | [ogp.me § basic metadata](https://ogp.me/#metadata) types `og:image` and `og:url` as URLs a scraper fetches without knowing the page's address; [Google: consolidate duplicate URLs](https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls) asks for absolute canonicals. `--fix --og-image card.png` resolves the value against `--base-url`. |
 
+## First-paint rules
+
+Read by `scripts/_speed.py` from the HTML source, without a browser. Each
+one comes from a measurement on deraison.ai (2026-12-30, slow 4G phone,
+1.6 Mbit/s, 150 ms round trip, cold cache). Each is a warning, since a slow page
+stays findable.
+
+| Rule | Checks | Authority |
+|---|---|---|
+| `SITE020` | no `<script src="https://cdn.tailwindcss.com">` | [Tailwind: Play CDN](https://tailwindcss.com/docs/installation/play-cdn) calls it a development tool. Measured: with Google Fonts, first paint at 6.9 to 7.3 s; a compiled sheet brought the LCP to 0.45 s. The compiled `<link>` goes just before `</head>`, where the CDN put its rules. |
+| `SITE021` | no stylesheet from `fonts.googleapis.com`, linked or `@import`-ed | [Lighthouse: eliminate render-blocking resources](https://developer.chrome.com/docs/lighthouse/performance/render-blocking-resources). The remedy is self-hosting. A font preload was measured too: it delayed first paint by 200 to 700 ms, so the rule never suggests one. |
+| `SITE022` | `font-display` on every `@font-face`, inline or in a local stylesheet a page links (each file once) | [CSS Fonts 4 § `font-display`](https://www.w3.org/TR/css-fonts-4/#font-display-desc). Its default `auto` behaves as `block` in the major browsers. [Lighthouse: font-display](https://developer.chrome.com/docs/lighthouse/performance/font-display) reports the gap. |
+| `SITE023` | the hero (the first `<img>` outside header, footer, `nav`, a closed menu and `<noscript>`, declared 100 px wide or more) has `fetchpriority="high"` with `width` and `height`, without `loading="lazy"` | [WHATWG HTML § fetch priority attributes](https://html.spec.whatwg.org/multipage/urls-and-fetching.html#fetch-priority-attributes) and [web.dev: optimize LCP](https://web.dev/articles/optimize-lcp). [web.dev: optimize CLS](https://web.dev/articles/optimize-cls) asks for the size. |
+| `SITE024` | `loading="lazy"` on each `<img>` past the first three in document order or inside a `details` or `dialog` without `open` | [WHATWG HTML § lazy loading attributes](https://html.spec.whatwg.org/multipage/urls-and-fetching.html#lazy-loading-attributes) and [Lighthouse: defer offscreen images](https://developer.chrome.com/docs/lighthouse/performance/offscreen-images). **A heuristic**: document order stands in for the fold, which only a browser knows. Measured: a portfolio page went from 4.9 s to 1.9 s. |
+
 ## Per-site rules
 
 | Rule | Checks | Authority |

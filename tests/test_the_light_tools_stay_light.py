@@ -41,7 +41,9 @@ LIGHT = {
     # same promise below.
     "_mdtext": set(),
     "site_indexes": {"_click", "_mdtext", "sprezzature_publish"},
-    "audit_site": {"_click", "site_indexes", "sprezzature_publish", "os_helper"},
+    # _speed holds the first-paint rules (SITE020-024), standard library only.
+    "_speed": set(),
+    "audit_site": {"_click", "_speed", "site_indexes", "sprezzature_publish", "os_helper"},
 }
 
 PACKAGE = SCRIPTS.parent / "sprezzature_publish"

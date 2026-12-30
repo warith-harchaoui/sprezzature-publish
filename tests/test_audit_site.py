@@ -337,7 +337,10 @@ def test_every_rule_is_cited_in_the_reference():
     import re
 
     root = Path(__file__).resolve().parent.parent
-    source = (root / "scripts" / "audit_site.py").read_text(encoding="utf-8")
+    source = "".join(
+        (root / "scripts" / name).read_text(encoding="utf-8")
+        for name in ("audit_site.py", "_speed.py")
+    )
     reference = (root / "references" / "audit-site.md").read_text(encoding="utf-8")
 
     emitted = set(re.findall(r'"(SITE\d{3})"', source))
@@ -352,7 +355,10 @@ def test_the_reference_cites_no_rule_that_no_longer_exists():
     import re
 
     root = Path(__file__).resolve().parent.parent
-    source = (root / "scripts" / "audit_site.py").read_text(encoding="utf-8")
+    source = "".join(
+        (root / "scripts" / name).read_text(encoding="utf-8")
+        for name in ("audit_site.py", "_speed.py")
+    )
     reference = (root / "references" / "audit-site.md").read_text(encoding="utf-8")
 
     emitted = set(re.findall(r'"(SITE\d{3})"', source))

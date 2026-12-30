@@ -411,6 +411,7 @@ def _html_findings(root: Path, *, base_url: str, plan: CtaPlan | None = None) ->
             continue
         facts = au.scan_page(path.read_text(encoding="utf-8", errors="replace"))
         out.extend(au.audit_page(where, facts, have_base_url=bool(base_url)))
+    out.extend(au.as_findings(au.speed.audit_linked_font_faces(html_pages, base)))
     for f in au.audit_indexes(base, base_url, skip=skip):
         out.append(f)
     return out
