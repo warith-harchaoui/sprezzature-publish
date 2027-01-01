@@ -100,7 +100,12 @@ def read_capture(shot: Capture, spec: CtaSpec, model: str | None) -> CtaReading:
         return CtaReading(
             shot.url, shot.device, spec.label, False, None, None, None, "CTA203", str(heat)
         )
-    best = max(att.read_boxes(density, boxes), key=lambda r: r.share)
+    readings = att.read_boxes(density, boxes)
+    if not readings:  # every matching box lies outside the image: off the first screen
+        return CtaReading(
+            shot.url, shot.device, spec.label, False, None, None, None, "CTA203", str(heat)
+        )
+    best = max(readings, key=lambda r: r.share)
     rule = None
     if best.order is None or best.order > FIRST_LOOKS:
         rule = "CTA201"
