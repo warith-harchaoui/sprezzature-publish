@@ -8,6 +8,13 @@ versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `findable` counts what a generative engine can quote on each money page
+  (`scripts/_geo_levers.py`): its figures, how many have a source beside them,
+  its quotations and its cited sources, the three levers AGGARWAL et al. (KDD
+  2024) measured. `--json` and the API return them under `levers`. `FIND006` now
+  also advises a page that states figures and links no source. Prices and years
+  are left out. The link of the call to action, a Calendly page for instance, no
+  longer counts as a cited source.
 - `sprezzature-publish-cta-attention` reads the declared primary CTA on the first
   screen of each page at phone, tablet, laptop and desktop sizes, with the attention
   model of `sprezzature-ux-laws` (1.7.0 or later): its share of the predicted
@@ -48,6 +55,9 @@ versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- A missing `llms.txt` (`SITE105`), like one without the primary call to action
+  (`FIND008`), is now advice instead of a warning. The file is a convenience for
+  an agent reading the site. Google says it neither helps nor harms.
 - `narrate` probes and runs its engine wrapper through `os_helper.system`.
   The model memo keys go through `os_helper.hash_string` with SHA-256, so
   every reply already stored is found again. The floor rises to

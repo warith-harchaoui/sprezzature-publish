@@ -571,6 +571,7 @@ def findable_route(request: FindableRequest) -> dict:
         "declared": report.declared,
         "money_pages": report.money_pages,
         "findings": [t.as_dict() for t in report.findings],
+        "levers": {path: levers.as_dict() for path, levers in report.levers.items()},
     }
     if plan is None:
         body["note"] = _NO_CTAS

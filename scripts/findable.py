@@ -42,10 +42,12 @@ Search with a snippet" to appear in its AI features.
 ``FIND004`` (error) — a money page's canonical points at another page.
 ``FIND005`` (warning) — a money page has no FAQ.
 ``FIND006`` (info) — a money page states no number, quotation or cited
-source. GEO only: AGGARWAL et al. (KDD 2024) measured these three as the
-levers that raise visibility in generative answers. Never an error.
+source, or states figures and links no source. GEO only: AGGARWAL et al.
+(KDD 2024) measured these three as the levers that raise visibility in
+generative answers; the report counts each one (:mod:`_geo_levers`). Never
+an error.
 ``FIND007`` (warning) — a page names the offer and links to no money page.
-``FIND008`` (warning) — ``llms.txt`` does not carry the primary CTA.
+``FIND008`` (info) — ``llms.txt`` does not carry the primary CTA.
 ``FIND009`` (warning) — the organisation is named differently across pages.
 ``FIND010`` (warning) — another action of a money page's body looks heavier
 than the primary CTA (:mod:`_cta_look`).
@@ -64,7 +66,7 @@ Exit code
   line on stderr.
 
 ``--json`` prints one envelope, ``{"ok": true, "data": {"declared",
-"money_pages", "findings"}, "error": null}``.
+"money_pages", "findings", "levers"}, "error": null}``.
 
 Author
 ------
@@ -88,6 +90,7 @@ import audit_site as au  # noqa: E402
 import faq  # noqa: E402
 from _click import FormatChoice, run_command, sprezzature_command  # noqa: E402
 from _content import PageContent, read_site, read_text  # noqa: E402
+from _geo_levers import Levers, read_levers  # noqa: E402
 from audit_site import ERROR, INFO, WARNING, Finding  # noqa: E402
 from cta import (  # noqa: E402
     CtaPlan,
@@ -171,6 +174,7 @@ class Report:
     declared: bool
     money_pages: list[str]
     findings: list[Tagged] = field(default_factory=list)
+    levers: dict[str, Levers] = field(default_factory=dict)  # money page → what it offers to quote
 
     @property
     def errors(self) -> int:
@@ -222,19 +226,21 @@ def _robots_tokens(page: PageContent) -> set[str]:
     return {t.strip() for t in re.split(r"[,\s]+", page.robots) if t.strip()}
 
 
-def _has_fact(page: PageContent) -> bool:
-    """A number, a quotation, or a link to a source off the site."""
-    text = page.text
-    if faq.numbers(text):
-        return True
-    if re.search(r"[“«\"][^”»\"]{20,}[”»\"]", text):
-        return True
-    hosts = site_hosts([page])
-    return any(
-        a.href.startswith(("http://", "https://"))
-        and urllib.parse.urlsplit(a.href).netloc.lower().removeprefix("www.") not in hosts
-        and a.landmark not in {"nav", "header", "footer"}
-        for a in page.actionables
+def _lever_advice(page: PageContent, plan: CtaPlan | None) -> str:
+    """What a money page lacks for a generative engine to quote it, or ``""``."""
+    levers = read_levers(page, plan)
+    if levers.numbers and not levers.sources:
+        return (
+            f"{levers.numbers} number{'' if levers.numbers == 1 else 's'} and no cited source on "
+            "this money page. Link the source of any figure that comes from elsewhere: a reader "
+            "checks it there, and cited sources raise visibility in generative answers "
+            "(AGGARWAL et al., KDD 2024)."
+        )
+    if levers.quotations or levers.sources or faq.numbers(page.text):
+        return ""
+    return (
+        "No number, quotation or cited source on this money page. Generative "
+        "engines cite pages with facts (AGGARWAL et al., KDD 2024)."
     )
 
 
@@ -321,18 +327,8 @@ def cta_rules(
                     "sprezzature-publish-faq <site>",
                 )
             )
-        if not _has_fact(page):
-            out.append(
-                Finding(
-                    page.path,
-                    0,
-                    "FIND006",
-                    INFO,
-                    "No number, quotation or cited source on this money page. Generative "
-                    "engines cite pages with facts (AGGARWAL et al., KDD 2024).",
-                    "",
-                )
-            )
+        if advice := _lever_advice(page, plan):
+            out.append(Finding(page.path, 0, "FIND006", INFO, advice, ""))
 
     if plan and plan.organization and money_set:
         name = plan.organization.lower()
@@ -369,7 +365,7 @@ def cta_rules(
                     "llms.txt",
                     0,
                     "FIND008",
-                    WARNING,
+                    INFO,
                     f"llms.txt does not carry the primary CTA ({primary.url}); an agent "
                     "acting for a reader cannot hand it over.",
                     f"sprezzature-publish-indexes … --cta '{primary.label}={primary.url}'",
@@ -477,7 +473,10 @@ def findable(
     tagged.sort(
         key=lambda t: (not t.money, rank.get(t.finding.severity, 3), t.finding.rule, t.finding.path)
     )
-    return Report(declared=bool(plan and plan.ctas), money_pages=money, findings=tagged)
+    levers = {page.path: read_levers(page, plan) for page in pages if page.path in money_set}
+    return Report(
+        declared=bool(plan and plan.ctas), money_pages=money, findings=tagged, levers=levers
+    )
 
 
 def render_text(report: Report, per_rule: int = 6) -> str:
@@ -490,6 +489,9 @@ def render_text(report: Report, per_rule: int = 6) -> str:
             "No money pages: declare the CTAs first (sprezzature-publish-cta), "
             "so the report knows what the site is for."
         )
+    if report.levers:
+        lines.append("\nWhat a generative engine can quote (AGGARWAL et al., KDD 2024):")
+        lines += [f"  {path}: {levers.line()}" for path, levers in list(report.levers.items())[:8]]
     shown: Counter[str] = Counter()
     total = Counter(t.finding.rule for t in report.findings)
     section = None
@@ -629,6 +631,7 @@ def cli(
                 "declared": report.declared,
                 "money_pages": report.money_pages,
                 "findings": [t.as_dict() for t in report.findings],
+                "levers": {path: levers.as_dict() for path, levers in report.levers.items()},
             }
         )
     else:

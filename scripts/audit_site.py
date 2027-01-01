@@ -720,10 +720,10 @@ def audit_indexes(
                 where,
                 0,
                 "SITE105",
-                WARNING,
-                "No llms.txt. Agents other than Google's look for it by name "
-                "(Google says it neither helps nor harms), and it needs a "
-                "summary a person writes.",
+                INFO,
+                "No llms.txt. It is a convenience for a reader's agent, not a "
+                "ranking signal: Google says it neither helps nor harms. It "
+                "needs a summary a person writes.",
                 gen,
             )
         )
@@ -1067,8 +1067,8 @@ def audit_remote_indexes(origin: str) -> list[Finding]:
                 origin,
                 0,
                 "SITE105",
-                WARNING,
-                "No llms.txt at the origin — the file agents other than Google's look for by name.",
+                INFO,
+                "No llms.txt at the origin: a convenience for a reader's agent, not a ranking signal.",
                 "",
             )
         )

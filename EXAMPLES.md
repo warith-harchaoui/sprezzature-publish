@@ -116,6 +116,17 @@ page whose body offers `Book a demo` as a text link beside a filled
 nothing in its first two words. `FIND011` asks for the action and its
 object instead: `Book a demo`, `Réserver une démo`.
 
+The report also counts what a generative engine can quote on each page that
+carries a CTA:
+
+```text
+What a generative engine can quote (AGGARWAL et al., KDD 2024):
+  pricing.html: 9 numbers (0 beside a source), 0 quotations, 0 cited sources
+```
+
+Here `FIND006` advises linking the source of any figure that comes from
+elsewhere. Prices and years are not counted.
+
 ## Meta tags, drafted by a local model
 
 ```bash
