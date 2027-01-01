@@ -67,4 +67,6 @@ Not this one when: the question is accessibility or alt text (sprezzature-access
 - `BlurHash`
 - `blurred image placeholder`
 - `layout shift`
+- `my CTA button does not stand out`
+- `my CTA says Learn more`
 
