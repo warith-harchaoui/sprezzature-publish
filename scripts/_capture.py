@@ -32,6 +32,8 @@ import sys
 import tempfile
 import time
 import urllib.request
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -128,13 +130,9 @@ def _debugger_url(port: int) -> str:
     raise RuntimeError("Chrome did not open its DevTools port")
 
 
-def capture(urls: list[str], out: Path, devices: list[str] | None = None) -> list[Capture]:
-    """First screens of ``urls`` at each device size, PNGs written under ``out``."""
-    out.mkdir(parents=True, exist_ok=True)
-    names = devices or list(DEVICES)
-    unknown = [d for d in names if d not in DEVICES]
-    if unknown:
-        raise ValueError(f"unknown device(s): {', '.join(unknown)}; known: {', '.join(DEVICES)}")
+@contextmanager
+def _chrome() -> Iterator[_Tab]:
+    """One headless Chrome with a throwaway profile, with its first tab."""
     profile = tempfile.mkdtemp(prefix="sprezzature-capture-")
     port = random.randint(9300, 9900)
     chrome = subprocess.Popen(
@@ -149,36 +147,80 @@ def capture(urls: list[str], out: Path, devices: list[str] | None = None) -> lis
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
-    shots: list[Capture] = []
     try:
         tab = _Tab(_debugger_url(port))
         tab.call("Page.enable")
-        for i, url in enumerate(urls):
-            for name in names:
-                w, h, mobile = DEVICES[name]
-                tab.call(
-                    "Emulation.setDeviceMetricsOverride",
-                    width=w,
-                    height=h,
-                    deviceScaleFactor=1,
-                    mobile=mobile,
-                    screenWidth=w,
-                    screenHeight=h,
-                )
-                tab.call("Page.navigate", url=url)
-                time.sleep(SETTLE)
-                png = out / f"{i:02d}-{name}.png"
-                png.write_bytes(
-                    base64.b64decode(tab.call("Page.captureScreenshot", format="png")["data"])
-                )
-                boxes = json.loads(
-                    tab.call("Runtime.evaluate", expression=BOXES_JS, returnByValue=True)["result"][
-                        "value"
-                    ]
-                )
-                shots.append(Capture(url, name, png, boxes))
-                time.sleep(random.uniform(1.5, 4.0))  # paced: one load at a time
+        yield tab
     finally:
         chrome.terminate()
         shutil.rmtree(profile, ignore_errors=True)
+
+
+def _viewport(tab: _Tab, w: int, h: int, mobile: bool) -> None:
+    tab.call(
+        "Emulation.setDeviceMetricsOverride",
+        width=w,
+        height=h,
+        deviceScaleFactor=1,
+        mobile=mobile,
+        screenWidth=w,
+        screenHeight=h,
+    )
+
+
+def _shoot(tab: _Tab, png: Path, boxes_js: str) -> list[dict[str, Any]]:
+    """Write the screen to ``png``; return the boxes ``boxes_js`` reads on it."""
+    png.write_bytes(base64.b64decode(tab.call("Page.captureScreenshot", format="png")["data"]))
+    found = tab.call("Runtime.evaluate", expression=boxes_js, returnByValue=True)["result"]
+    return json.loads(found["value"])
+
+
+def capture(urls: list[str], out: Path, devices: list[str] | None = None) -> list[Capture]:
+    """First screens of ``urls`` at each device size, PNGs written under ``out``."""
+    out.mkdir(parents=True, exist_ok=True)
+    names = devices or list(DEVICES)
+    unknown = [d for d in names if d not in DEVICES]
+    if unknown:
+        raise ValueError(f"unknown device(s): {', '.join(unknown)}; known: {', '.join(DEVICES)}")
+    shots: list[Capture] = []
+    with _chrome() as tab:
+        for i, url in enumerate(urls):
+            for name in names:
+                _viewport(tab, *DEVICES[name])
+                tab.call("Page.navigate", url=url)
+                time.sleep(SETTLE)
+                png = out / f"{i:02d}-{name}.png"
+                shots.append(Capture(url, name, png, _shoot(tab, png, BOXES_JS)))
+                time.sleep(random.uniform(1.5, 4.0))  # paced: one load at a time
+    return shots
+
+
+def capture_states(
+    url: str,
+    out: Path,
+    size: tuple[int, int],
+    states: list[str],
+    boxes_js: str = BOXES_JS,
+    preload: str = "",
+) -> list[Capture]:
+    """One page loaded once, shot in several states, each state a script run before its shot.
+
+    A local page that moves (a film composition whose timeline a script seeks)
+    is loaded once: the states are moments of one load, not visits.
+    ``preload`` runs before the page's own scripts, for what a player would
+    have set up first (a HyperFrames composition expects ``window.__timelines``).
+    """
+    out.mkdir(parents=True, exist_ok=True)
+    shots: list[Capture] = []
+    with _chrome() as tab:
+        _viewport(tab, size[0], size[1], False)
+        if preload:
+            tab.call("Page.addScriptToEvaluateOnNewDocument", source=preload)
+        tab.call("Page.navigate", url=url)
+        time.sleep(SETTLE)
+        for i, script in enumerate(states):
+            tab.call("Runtime.evaluate", expression=script, awaitPromise=True)
+            time.sleep(0.3)  # one frame for layout and fonts after the state changes
+            png = out / f"state-{i:02d}.png"
+            shots.append(Capture(url, f"state-{i:02d}", png, _shoot(tab, png, boxes_js)))
     return shots
