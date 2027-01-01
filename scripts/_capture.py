@@ -64,6 +64,9 @@ BOXES_JS = """JSON.stringify([...document.querySelectorAll('a,button,[role=butto
   .map(e => { const r = e.getBoundingClientRect();
     return {text: (e.innerText || e.value || e.getAttribute('aria-label') || '').trim().slice(0, 80),
             href: e.getAttribute('href') || '', cta: e.getAttribute('data-cta') || '',
+            tag: e.tagName.toLowerCase(), type: e.getAttribute('type') || '',
+            cls: typeof e.className === 'string' ? e.className : '',
+            primary: e.hasAttribute('data-primary'),
             x: r.x, y: r.y, w: r.width, h: r.height}; })
   .filter(b => b.w > 0 && b.h > 0 && b.y < innerHeight && b.x < innerWidth))"""
 
