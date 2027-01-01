@@ -30,6 +30,11 @@ Tailwind Play CDN, Google Fonts CSS, ``@font-face`` without
 ``font-display`` (inline or in a linked local stylesheet), the hero image's
 priority and size, the images that should wait (``loading="lazy"``).
 
+Per page, pixels on disk (``SITE025``-``SITE027``, in :mod:`_pixels`): a
+raster image too narrow for a 2x (HiDPI) screen, a declared size whose ratio
+disagrees with the file's (the layout shift), an ``og:image`` too small for
+the large share card.
+
 Per site (``SITE1xx``) — the files that live beside the pages:
 ``robots.txt`` (and whether it names the sitemap), ``sitemap.xml`` (and
 whether it still matches the pages on disk), ``llms.txt``, a feed, and the
@@ -166,6 +171,7 @@ from pathlib import Path
 import click
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _pixels as pixels  # noqa: E402
 import _speed as speed  # noqa: E402
 from _click import FormatChoice, run_command, sprezzature_command  # noqa: E402
 from os_helper.envelope import emit  # noqa: E402
@@ -1261,8 +1267,10 @@ def audit(
                 (would if dry_run else wrote).extend(index_writes)
 
         needs_icon_links = False
+        og_images: dict[Path, str] = {}
         for page in pages:
             facts = scan_page(page.read_text(encoding="utf-8", errors="replace"))
+            og_images[page] = facts.properties.get("og:image", "")
             page_findings = audit_page(str(page), facts, have_base_url=bool(base_url))
             findings.extend(page_findings)
             needs_icon_links = needs_icon_links or any(
@@ -1270,6 +1278,7 @@ def audit(
             )
 
         findings.extend(as_findings(speed.audit_linked_font_faces(pages, root)))
+        findings.extend(as_findings(pixels.audit_pixels(pages, root, og_images)))
         findings.extend(audit_indexes(root, base_url))
         findings.extend(audit_icon_files(root))
 

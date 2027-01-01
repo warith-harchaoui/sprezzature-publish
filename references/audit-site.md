@@ -58,6 +58,26 @@ stays findable.
 | `SITE023` | the hero (the first `<img>` outside header, footer, `nav`, a closed menu and `<noscript>`, declared 100 px wide or more) has `fetchpriority="high"` with `width` and `height`, without `loading="lazy"` | [WHATWG HTML § fetch priority attributes](https://html.spec.whatwg.org/multipage/urls-and-fetching.html#fetch-priority-attributes) and [web.dev: optimize LCP](https://web.dev/articles/optimize-lcp). [web.dev: optimize CLS](https://web.dev/articles/optimize-cls) asks for the size. |
 | `SITE024` | `loading="lazy"` on each `<img>` past the first three in document order or inside a `details` or `dialog` without `open` | [WHATWG HTML § lazy loading attributes](https://html.spec.whatwg.org/multipage/urls-and-fetching.html#lazy-loading-attributes) and [Lighthouse: defer offscreen images](https://developer.chrome.com/docs/lighthouse/performance/offscreen-images). **A heuristic**: document order stands in for the fold, which only a browser knows. Measured: a portfolio page went from 4.9 s to 1.9 s. |
 
+### Pixels on disk
+
+Read from the image files a page names (Pillow reads the header only), so
+they run on a folder, not on a URL. Each is a warning.
+
+| Rule | Checks | Authority |
+|---|---|---|
+| `SITE025` | a raster `<img>` is at least twice as wide, in pixels, as its `width` attribute, or its `srcset` offers a `2x` (or a `w` candidate twice the box) | [WHATWG HTML § `srcset`](https://html.spec.whatwg.org/multipage/images.html#srcset-attributes) and [web.dev: serve images with correct dimensions](https://web.dev/articles/serve-images-with-correct-dimensions). A 2x screen (HiDPI, Retina) draws one CSS pixel with four device pixels, so a 1x file is upscaled and soft. SVG is exempt. |
+| `SITE026` | `width` and `height` keep the file's ratio, within 2 % | [web.dev: optimize CLS](https://web.dev/articles/optimize-cls): the browser reserves the box the attributes describe; a box of the wrong shape moves the text when the picture arrives. |
+| `SITE027` | a local `og:image` is at least 1200 x 630 and near 1.91:1 | [Facebook: sharing best practices](https://developers.facebook.com/docs/sharing/webmasters/images/), followed by LinkedIn and Slack for the large card. An absolute `og:image` URL is looked up under the audited folder by its path. |
+
+`md_to_html` writes what these rules ask for on every local image of a
+page it builds. The file gives `width` and `height` (halved for an `@2x`
+file). A `name@2x.ext` beside `name.ext` gives a `srcset`. Every image past
+the first gets `loading="lazy" decoding="async"`. Each gets a placeholder.
+The placeholder plays BlurHash's part without its decoder script: the
+image shrunk to 16 pixels on its long side, inlined as a `data:` URI in
+the CSS background, which the browser stretches smoothly until the real
+picture paints over it.
+
 ## Per-site rules
 
 | Rule | Checks | Authority |

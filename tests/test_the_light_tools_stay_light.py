@@ -43,7 +43,12 @@ LIGHT = {
     "site_indexes": {"_click", "_mdtext", "sprezzature_publish"},
     # _speed holds the first-paint rules (SITE020-024), standard library only.
     "_speed": set(),
-    "audit_site": {"_click", "_speed", "site_indexes", "sprezzature_publish", "os_helper"},
+    # _pixels holds the image rules (SITE025-027); Pillow only inside a
+    # function, and an audit without it skips those rules.
+    "_pixels": {"_speed"},
+    "audit_site": {
+        "_click", "_pixels", "_speed", "site_indexes", "sprezzature_publish", "os_helper"
+    },
 }
 
 PACKAGE = SCRIPTS.parent / "sprezzature_publish"

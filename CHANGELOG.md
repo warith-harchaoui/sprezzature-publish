@@ -6,6 +6,22 @@ versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [1.11.0] — unreleased
 
+### Added
+
+- `audit_site` opens the images a page names (`scripts/_pixels.py`, Pillow
+  reading the header only). `SITE025` reports a raster image narrower than
+  twice its box, soft on a 2x (HiDPI) screen, unless a `srcset` makes up for
+  it. `SITE026` reports a declared size whose ratio disagrees with the
+  file's: the reserved box has the wrong shape, so the text moves when the
+  picture arrives. `SITE027` reports a local `og:image` under 1200x630 or
+  far from 1.91:1, which blurs or crops the share card.
+- `md_to_html` writes four things on every local image. Its `width` and
+  `height` come from the file. A `srcset` pairs it with a `name@2x.ext`
+  sitting beside it. Past the first image it loads with `loading="lazy"
+  decoding="async"`. A blurred placeholder fills its box until it arrives,
+  the job BlurHash does without a decoder script; the image is shrunk to
+  16 pixels, then inlined in its CSS background.
+
 ### Changed
 
 - `narrate` probes and runs its engine wrapper through `os_helper.system`.

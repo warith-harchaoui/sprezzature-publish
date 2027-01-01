@@ -60,4 +60,11 @@ Not this one when: the question is accessibility or alt text (sprezzature-access
 - `fix my sitemap`
 - `Kokoro / Chatterbox / OpenVoice TTS`
 - `read-along`
+- `Open Graph`
+- `og:image size`
+- `HiDPI images`
+- `retina images`
+- `BlurHash`
+- `blurred image placeholder`
+- `layout shift`
 

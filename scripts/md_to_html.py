@@ -66,6 +66,7 @@ from sprezzature_publish._contract import guard  # noqa: E402
 # what a Mermaid block looks like and on what to say about one.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _narrate  # noqa: E402
+import _pixels  # noqa: E402
 import _readalong  # noqa: E402
 from _lang import detect_text_language  # noqa: E402
 from _mdtext import markdown_summary, markdown_title, read_source, split_frontmatter  # noqa: E402
@@ -139,6 +140,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     .label-2 {{ color: var(--label-secondary); }}
     .border-sep {{ border-color: var(--separator); }}
     .surface-2 {{ background: var(--surface-secondary); }}
+    main img {{ max-width: 100%; height: auto; }}
     @media (prefers-reduced-motion: reduce) {{
       *, *::before, *::after {{
         animation-duration: 0.01ms !important;
@@ -365,7 +367,9 @@ def convert_one(
         extensions=["extra", "toc", "tables", "fenced_code", "sane_lists"],
         output_format="html5",
     )
-    body_html = _md_links_to_html(md.convert(raw))
+    # Each local image gets its size (no layout shift), lazy loading past the
+    # first, a 2x twin when one sits beside it, plus a blurred placeholder.
+    body_html = _pixels.dress_images(_md_links_to_html(md.convert(raw)), src.parent)
     # Title and description as plain words: a heading inside a code fence is
     # not a heading, and a crawler should not read Markdown's asterisks.
     if title == "":

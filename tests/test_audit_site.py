@@ -339,7 +339,7 @@ def test_every_rule_is_cited_in_the_reference():
     root = Path(__file__).resolve().parent.parent
     source = "".join(
         (root / "scripts" / name).read_text(encoding="utf-8")
-        for name in ("audit_site.py", "_speed.py")
+        for name in ("audit_site.py", "_speed.py", "_pixels.py")
     )
     reference = (root / "references" / "audit-site.md").read_text(encoding="utf-8")
 
@@ -357,7 +357,7 @@ def test_the_reference_cites_no_rule_that_no_longer_exists():
     root = Path(__file__).resolve().parent.parent
     source = "".join(
         (root / "scripts" / name).read_text(encoding="utf-8")
-        for name in ("audit_site.py", "_speed.py")
+        for name in ("audit_site.py", "_speed.py", "_pixels.py")
     )
     reference = (root / "references" / "audit-site.md").read_text(encoding="utf-8")
 
