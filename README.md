@@ -29,6 +29,7 @@ Astro instead; this does not compete with them and says so.
 | `sprezzature-publish-lint` | **audit** — read the Markdown before anything renders it. Only click and the standard library, milliseconds, pre-commit shaped. `--fix` repairs what has one safe repair. |
 | `sprezzature-publish-audit` | **audit** — read the site *after* it exists: head meta, Open Graph, icon links, `robots.txt`, `sitemap.xml`, `llms.txt`, what delays first paint on a phone. Takes a directory, a page or a live URL — no Markdown source required. `--fix` writes back what can be derived rather than invented. |
 | `sprezzature-publish-cta` | **first** — find the calls to action a site already offers, ask which ones it is for, write `ctas.yaml`, and check every page against them. Reads HTML, PHP (PHP: Hypertext Preprocessor, a language the server runs to build each page on request: what WordPress is written in), Markdown, JSON (JavaScript Object Notation, a text format in which programs store data as named fields, such as "title": "Home") and YAML (YAML Ain't Markup Language, a settings file people edit by hand, one setting per line such as title: Home). |
+| `sprezzature-publish-cta-attention` | **audit** — does anyone see the call to action? The first screen of each page at phone, tablet, laptop and desktop sizes, read by the attention model of `sprezzature-ux-laws`: the share of the predicted attention the primary CTA gets, its lift (that share over its part of the screen), the rank at which the predicted gaze reaches it. `CTA201` when the gaze does not reach it in its first six fixations, `CTA202` when it gets less than its size would give it, `CTA203` when it is below the fold. It predicts attention in the first seconds, not clicks. |
 | `sprezzature-publish-faq` | **make** — build the FAQ a site is missing from its own pages: questions ranked by the declared CTA (call to action: the one button the site wants clicked, such as "Book a demo"), answers grounded in the site's words, the questions it cannot answer yet. **audit** — the `FAQPage` markup against the visible FAQ, `--fix` rewrites it. |
 | `sprezzature-publish-findable` | **audit** — one report for SEO (search engine optimization, getting a page onto the first page of Google results), GEO (generative engine optimization: being the source ChatGPT quotes when somebody asks it) and AEO (answer engine optimization: being the answer a search engine prints above the links), money pages first, each finding tagged with every goal it serves. `--fix` applies the deterministic repairs. |
 | `sprezzature-publish-html` | Markdown → standalone HTML pages, math typeset by KaTeX. |
@@ -130,6 +131,7 @@ input, asked rather than guessed.
 
 ```sh
 sprezzature-publish-cta site/                    # what the site links to, then: which one is it for?
+sprezzature-publish-cta-attention https://example.com/ --ctas ctas.yaml   # does anyone see it?
 sprezzature-publish-faq site/ > faq.md           # the FAQ the site is missing, as a draft
 sprezzature-publish-faq site/ --audit --fix      # FAQPage markup rebuilt from the visible FAQ
 sprezzature-publish-findable site/ --base-url https://example.com
