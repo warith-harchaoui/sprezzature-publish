@@ -130,6 +130,8 @@ unpublished: [films.html, fr/films.html]
 | `FIND007` | a page that names the offer links to a money page | [Google: crawlable links and anchor text](https://developers.google.com/search/docs/crawling-indexing/links-crawlable). Reported, never written by `--fix`. |
 | `FIND008` | `llms.txt` carries the primary CTA | [llmstxt.org](https://llmstxt.org/). **No ranking claim**: Google says the file neither helps nor harms. |
 | `FIND009` | one name for the organisation | [schema.org `Organization`](https://schema.org/Organization); engines attach answers to one entity. Warning. |
+| `FIND010` | on a money page, the primary CTA is the heaviest action of the body (filled over outlined over chip over text link; header, nav and footer left out) | [NN/g: button states](https://www.nngroup.com/articles/button-states-communicate-interaction/) gives the primary action the strongest emphasis; [Baymard](https://baymard.com/blog/button-design) found 48 % of e-commerce sites neglect its styling, prominence, placement or label. Warning. |
+| `FIND011` | a declared CTA's label names an action: not `Learn more`, `Submit`, `En savoir plus`, nor an opening such as `Click here to` or `Découvrez` | [WCAG 2.4.9, failure F84](https://www.w3.org/WAI/WCAG22/Techniques/failures/F84) (level AAA) and [NN/g: the first two words](https://www.nngroup.com/articles/first-2-words-a-signal-for-scanning/), where a scanning reader reads about two words of a line. The vocabulary is `TELL010` and `TELL011` of sprezzature-ui. Warning. |
 
 ---
 

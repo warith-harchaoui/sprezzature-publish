@@ -58,6 +58,26 @@ stays findable.
 | `SITE023` | the hero (the first `<img>` outside header, footer, `nav`, a closed menu and `<noscript>`, declared 100 px wide or more) has `fetchpriority="high"` with `width` and `height`, without `loading="lazy"` | [WHATWG HTML § fetch priority attributes](https://html.spec.whatwg.org/multipage/urls-and-fetching.html#fetch-priority-attributes) and [web.dev: optimize LCP](https://web.dev/articles/optimize-lcp). [web.dev: optimize CLS](https://web.dev/articles/optimize-cls) asks for the size. |
 | `SITE024` | `loading="lazy"` on each `<img>` past the first three in document order or inside a `details` or `dialog` without `open` | [WHATWG HTML § lazy loading attributes](https://html.spec.whatwg.org/multipage/urls-and-fetching.html#lazy-loading-attributes) and [Lighthouse: defer offscreen images](https://developer.chrome.com/docs/lighthouse/performance/offscreen-images). **A heuristic**: document order stands in for the fold, which only a browser knows. Measured: a portfolio page went from 4.9 s to 1.9 s. |
 
+### Pixels on disk
+
+Read from the image files a page names (Pillow reads the header only), so
+they run on a folder, not on a URL. Each is a warning.
+
+| Rule | Checks | Authority |
+|---|---|---|
+| `SITE025` | a raster `<img>` is at least twice as wide, in pixels, as its `width` attribute, or its `srcset` offers a `2x` (or a `w` candidate twice the box) | [WHATWG HTML § `srcset`](https://html.spec.whatwg.org/multipage/images.html#srcset-attributes) and [web.dev: serve images with correct dimensions](https://web.dev/articles/serve-images-with-correct-dimensions). A 2x screen (HiDPI, Retina) draws one CSS pixel with four device pixels, so a 1x file is upscaled and soft. SVG is exempt. |
+| `SITE026` | `width` and `height` keep the file's ratio, within 2 % | [web.dev: optimize CLS](https://web.dev/articles/optimize-cls): the browser reserves the box the attributes describe; a box of the wrong shape moves the text when the picture arrives. |
+| `SITE027` | a local `og:image` is at least 1200 x 630 and near 1.91:1 | [Facebook: sharing best practices](https://developers.facebook.com/docs/sharing/webmasters/images/), followed by LinkedIn and Slack for the large card. An absolute `og:image` URL is looked up under the audited folder by its path. |
+
+`md_to_html` writes what these rules ask for on every local image of a
+page it builds. The file gives `width` and `height` (halved for an `@2x`
+file). A `name@2x.ext` beside `name.ext` gives a `srcset`. Every image past
+the first gets `loading="lazy" decoding="async"`. Each gets a placeholder.
+The placeholder plays BlurHash's part without its decoder script: the
+image shrunk to 16 pixels on its long side, inlined as a `data:` URI in
+the CSS background, which the browser stretches smoothly until the real
+picture paints over it.
+
 ## Per-site rules
 
 | Rule | Checks | Authority |
@@ -110,6 +130,8 @@ unpublished: [films.html, fr/films.html]
 | `FIND007` | a page that names the offer links to a money page | [Google: crawlable links and anchor text](https://developers.google.com/search/docs/crawling-indexing/links-crawlable). Reported, never written by `--fix`. |
 | `FIND008` | `llms.txt` carries the primary CTA | [llmstxt.org](https://llmstxt.org/). **No ranking claim**: Google says the file neither helps nor harms. |
 | `FIND009` | one name for the organisation | [schema.org `Organization`](https://schema.org/Organization); engines attach answers to one entity. Warning. |
+| `FIND010` | on a money page, the primary CTA is the heaviest action of the body (filled over outlined over chip over text link; header, nav and footer left out) | [NN/g: button states](https://www.nngroup.com/articles/button-states-communicate-interaction/) gives the primary action the strongest emphasis; [Baymard](https://baymard.com/blog/button-design) found 48 % of e-commerce sites neglect its styling, prominence, placement or label. Warning. |
+| `FIND011` | a declared CTA's label names an action: not `Learn more`, `Submit`, `En savoir plus`, nor an opening such as `Click here to` or `Découvrez` | [WCAG 2.4.9, failure F84](https://www.w3.org/WAI/WCAG22/Techniques/failures/F84) (level AAA) and [NN/g: the first two words](https://www.nngroup.com/articles/first-2-words-a-signal-for-scanning/), where a scanning reader reads about two words of a line. The vocabulary is `TELL010` and `TELL011` of sprezzature-ui. Warning. |
 
 ---
 

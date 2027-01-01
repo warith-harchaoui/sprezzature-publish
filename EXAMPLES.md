@@ -80,6 +80,18 @@ address. `--fix` writes only what can be derived from what the page already
 says, plus `--lang`, `--theme-color` and `--og-image` when they are given; a
 live address is reported, never repaired.
 
+On a folder, the audit also opens the images a page names. A photo 800
+pixels wide, declared in a box 600 wide, reads soft on a Retina screen,
+where each CSS pixel takes four device pixels (`SITE025`, HiDPI). When
+the attributes reserve 600 by 400 for a square file, the text under it
+moves once the picture arrives (`SITE026`, layout shift). Scrapers crop
+and blur a share card of 800 by 800 pixels, since they ask for 1200 by
+630 (`SITE027`, Open Graph). Pages built by `sprezzature-publish-html`
+never trip them: it writes each image's size from its file, pairs
+`name.png` with a `name@2x.png` beside it and fills the box with a
+blurred 16-pixel placeholder, the job BlurHash does without its decoder
+script.
+
 ## Lead readers to what the site is for
 
 ```bash
@@ -96,6 +108,13 @@ and `--no-ask` drafts the plan without asking. `faq` drafts with the local
 model unless `--no-llm`, which keeps the site's own sentences; `--hints`
 takes real questions, one per line, and ranks them first. `findable`
 puts the money pages first and tags each finding with the goals it serves.
+
+`findable` also reads how each declared CTA looks where it appears. On a
+page whose body offers `Book a demo` as a text link beside a filled
+`Join the newsletter` button, the eye goes to the newsletter, which
+`FIND010` reports. A CTA labelled `Learn more` tells a scanning reader
+nothing in its first two words. `FIND011` asks for the action and its
+object instead: `Book a demo`, `Réserver une démo`.
 
 ## Meta tags, drafted by a local model
 

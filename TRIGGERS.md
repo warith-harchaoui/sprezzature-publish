@@ -72,6 +72,7 @@ right place: they do not substitute for one another.
 | **Can *this existing site* be found?** no Markdown behind it | sprezzature-publish | `sprezzature-publish-audit <dir\|url>`, then `--fix` |
 | **Does it lead readers where it should?** SEO + GEO + AEO, CTA first | sprezzature-publish | `sprezzature-publish-cta`, `-faq`, `-findable` |
 | **How many CTAs compete on one screen?** choice overload | sprezzature-ux-laws | Hick's law |
+| **Does a link look like a link, is the hero block centred low?** affordance, optical centre | sprezzature-ui | `sprezzature-ui-audit-tells` (`TELL013`, `TELL014`) |
 | **Is it accessible?** missing alt, unlabelled inputs, heading order | sprezzature-accessibility | `lint_html` |
 | **Is it legible?** contrast, colour-blind safety | sprezzature-colors | `check_contrast` |
 | **Is the speech already recorded?** sound in, timed text out | sprezzature-audio | `sprezzature-audio-captions` |
@@ -92,10 +93,10 @@ for reading a request back as a tool.
 |---|---|
 | `cta` | "what should people do on my site", "nobody books a call", "which button matters", "ctas.yaml" |
 | `faq` | "write me a FAQ", "answer engine optimisation", "AEO", "show up in ChatGPT / AI Overviews answers", "FAQPage schema" |
-| `findable` | "SEO + GEO + AEO audit", "why don't AI answers cite us", "is my pricing page indexable", "nosnippet" |
-| `audit` | "audit this existing site", "this live URL", "fix the head tags", no Markdown anywhere |
+| `findable` | "SEO + GEO + AEO audit", "why don't AI answers cite us", "is my pricing page indexable", "nosnippet", "nobody sees my call to action", "my CTA says Learn more" |
+| `audit` | "audit this existing site", "this live URL", "fix the head tags", "the share card is blurred or cropped", "og:image size", "images look soft on a Retina (HiDPI) screen", "the page jumps while it loads (layout shift, CLS)", no Markdown anywhere |
 | `lint` | "check my Markdown", "is this doc clean", a pre-commit gate |
-| `html` | "make pages out of this", "typeset the math" (a diagram is redrawn with `sprezzature-figures`; the lint flags each Mermaid block as `MMD001`) |
+| `html` | "make pages out of this", "typeset the math", "a blurred placeholder while images load, like BlurHash" (a diagram is redrawn with `sprezzature-figures`; the lint flags each Mermaid block as `MMD001`) |
 | `icons` | "I need favicons", "app icons", "PWA (progressive web app, a site you install on a phone's home screen like an app) icons", "I only have a logo" |
 | `indexes` | "SEO", "sitemap", "robots.txt", "llms.txt", "RSS (Really Simple Syndication, a feed a reader app follows)", "why doesn't Google see it" |
 | `meta` | "the link preview looks wrong", "OG (Open Graph, the tags that decide a shared link's preview card) card", "Twitter card", "Schema.org" |

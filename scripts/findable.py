@@ -47,6 +47,10 @@ levers that raise visibility in generative answers. Never an error.
 ``FIND007`` (warning) — a page names the offer and links to no money page.
 ``FIND008`` (warning) — ``llms.txt`` does not carry the primary CTA.
 ``FIND009`` (warning) — the organisation is named differently across pages.
+``FIND010`` (warning) — another action of a money page's body looks heavier
+than the primary CTA (:mod:`_cta_look`).
+``FIND011`` (warning) — a declared CTA's label names no action, or opens on
+filler (:mod:`_cta_look`).
 
 ``--fix`` writes what the parts already fix deterministically — head tags,
 ``robots.txt`` and ``sitemap.xml`` (with ``--base-url``), FAQ markup — and
@@ -79,6 +83,7 @@ from pathlib import Path
 import click
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _cta_look  # noqa: E402
 import audit_site as au  # noqa: E402
 import faq  # noqa: E402
 from _click import FormatChoice, run_command, sprezzature_command  # noqa: E402
@@ -131,6 +136,9 @@ GOALS: dict[str, tuple[str, ...]] = {
     "FIND007": (SEO,),
     "FIND008": (GEO,),
     "FIND009": (GEO, AEO),
+    # How the CTA looks decides whether the reader an engine sent acts on it.
+    "FIND010": ALL,
+    "FIND011": ALL,
 }
 
 
@@ -458,6 +466,7 @@ def findable(
     raw += audit_ctas(pages, plan or CtaPlan())
     raw += faq.audit_faq(pages, organization=plan.organization if plan else "")
     raw += cta_rules(pages, plan, money, root, base_url)
+    raw += _cta_look.look_rules(pages, plan, money)
 
     money_set = set(money)
     tagged = [

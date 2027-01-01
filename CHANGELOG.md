@@ -21,6 +21,20 @@ versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   decoding="async"`. A blurred placeholder fills its box until it arrives,
   the job BlurHash does without a decoder script; the image is shrunk to
   16 pixels, then inlined in its CSS background.
+- `findable` reads how each declared CTA looks on a money page
+  (`scripts/_cta_look.py`). `FIND010` reports a page whose body holds an
+  action heavier than the primary CTA, such as a filled button beside a CTA
+  left as a text link. Header, nav and footer stay out of the comparison,
+  because all the pages of a site repeat them. Under `FIND011`, a CTA is
+  reported when its visible label names no action (`Learn more`, `Submit`,
+  `En savoir plus`) or opens on filler (`Click here to`, `Découvrez`), with
+  the vocabulary of sprezzature-ui's `TELL010` and `TELL011` kept here to
+  the declared CTAs.
+- `tests/test_the_skill_references_match.py` requires each file of
+  `references/` to equal the copy the skill ships. On 2027-01-01 they had
+  drifted both ways. The skill's `audit-site.md` lacked `SITE025` to
+  `SITE027`, while the repository's `lint-markdown.md` still named a local
+  Ollama.
 
 ### Changed
 
