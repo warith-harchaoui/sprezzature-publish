@@ -15,16 +15,6 @@ versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   also advises a page that states figures and links no source. Prices and years
   are left out. The link of the call to action, a Calendly page for instance, no
   longer counts as a cited source.
-- `sprezzature-publish-cta-attention` reads the declared primary CTA on the first
-  screen of each page at phone, tablet, laptop and desktop sizes, with the attention
-  model of `sprezzature-ux-laws` (1.7.0 or later): its share of the predicted
-  attention, its lift and the rank at which the predicted gaze reaches it.
-  `CTA201` when the gaze does not reach it in its first six fixations, `CTA202`
-  when it gets less than its size would give it, `CTA203` when it is below the fold.
-  The captures go through the Chrome DevTools protocol at each device's own viewport
-  (`scripts/_capture.py`, new dependency `websocket-client`), one Chrome, loads paced.
-  On sprezzature.ai on 2027-01-01, the primary CTA was reached in none of the first
-  six predicted fixations at any of the four sizes.
 - `audit_site` opens the images a page names (`scripts/_pixels.py`, Pillow
   reading the header only). `SITE025` reports a raster image narrower than
   twice its box, soft on a 2x (HiDPI) screen, unless a `srcset` makes up for

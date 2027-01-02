@@ -105,9 +105,6 @@ dependencies = [
     # prompts. It arrived only transitively before, through best-engine, and
     # a dependency nobody declares disappears the day the other one drops it.
     "pyyaml>=6",
-    # The DevTools protocol of Chrome, for the first-screen captures of
-    # cta_attention at a device's real viewport (scripts/_capture.py).
-    "websocket-client>=1.6",
 ]
 
 [project.optional-dependencies]
@@ -148,9 +145,6 @@ sprezzature-publish = "sprezzature_publish.cli:main"
 sprezzature-publish-lint = "sprezzature_publish_scripts.lint_markdown:main"
 sprezzature-publish-audit = "sprezzature_publish_scripts.audit_site:main"
 sprezzature-publish-cta = "sprezzature_publish_scripts.cta:main"
-# Predicted attention on the declared primary CTA, first screen, four device
-# sizes (scripts/cta_attention.py); the model is sprezzature-ux-laws' own.
-sprezzature-publish-cta-attention = "sprezzature_publish_scripts.cta_attention:main"
 sprezzature-publish-faq = "sprezzature_publish_scripts.faq:main"
 sprezzature-publish-findable = "sprezzature_publish_scripts.findable:main"
 sprezzature-publish-html = "sprezzature_publish_scripts.md_to_html:main"
