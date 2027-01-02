@@ -29,7 +29,6 @@ import random
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.parse
 import urllib.request
@@ -38,6 +37,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+import os_helper as osh
 
 #: Device name -> (width, height, mobile), CSS pixels.
 DEVICES: dict[str, tuple[int, int, bool]] = {
@@ -50,7 +51,7 @@ DEVICES: dict[str, tuple[int, int, bool]] = {
 #: The most seconds a page gets to fire its load event.
 SETTLE = 6.0
 
-#: Where Chrome or Chromium usually sits, per system, after PATH.
+#: Where Chrome or Chromium is usually installed, by ``sys.platform``, after PATH.
 CHROME_PATHS = {
     "darwin": [
         "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -98,8 +99,7 @@ def find_chrome() -> str:
         found = shutil.which(name)
         if found:
             return found
-    platform = "linux" if sys.platform.startswith("linux") else sys.platform
-    for path in CHROME_PATHS.get(platform, []):
+    for path in CHROME_PATHS.get(sys.platform, []):
         if Path(path).is_file():
             return path
     raise FileNotFoundError("no Chrome or Chromium found; set CHROME to its path")
@@ -181,34 +181,34 @@ def _debugger_url(profile: Path, chrome: subprocess.Popen[bytes]) -> str:
 def _chrome() -> Iterator[_Tab]:
     """One headless Chrome with a throwaway profile, with its first tab."""
     binary = find_chrome()
-    profile = Path(tempfile.mkdtemp(prefix="sprezzature-capture-"))
-    chrome = subprocess.Popen(
-        [
-            binary,
-            "--headless=new",
-            "--remote-debugging-port=0",
-            f"--user-data-dir={profile}",
-            "--hide-scrollbars",
-            "about:blank",
-        ],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    tab: _Tab | None = None
-    try:
-        tab = _Tab(_debugger_url(profile, chrome))
-        tab.call("Page.enable")
-        yield tab
-    finally:
-        if tab is not None:
-            tab.close()
-        chrome.terminate()
+    with osh.temporary_folder(prefix="sprezzature-capture") as folder:
+        profile = Path(folder)
+        chrome = subprocess.Popen(
+            [
+                binary,
+                "--headless=new",
+                "--remote-debugging-port=0",
+                f"--user-data-dir={profile}",
+                "--hide-scrollbars",
+                "about:blank",
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        tab: _Tab | None = None
         try:
-            chrome.wait(5)
-        except subprocess.TimeoutExpired:
-            chrome.kill()
-            chrome.wait(5)
-        shutil.rmtree(profile, ignore_errors=True)
+            tab = _Tab(_debugger_url(profile, chrome))
+            tab.call("Page.enable")
+            yield tab
+        finally:
+            if tab is not None:
+                tab.close()
+            chrome.terminate()
+            try:
+                chrome.wait(5)
+            except subprocess.TimeoutExpired:
+                chrome.kill()
+                chrome.wait(5)
 
 
 def _viewport(tab: _Tab, w: int, h: int, mobile: bool) -> None:
