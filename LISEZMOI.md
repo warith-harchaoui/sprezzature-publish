@@ -75,6 +75,8 @@ et n'en est pas un.
 
 Demande **Python 3.10** ou plus récent. Le manifeste fixe une version minimale à
 chaque dépendance, sans borne haute, hormis `mcp<2.0` (voir `pyproject.toml`).
+Sur un Mac Intel, Python s'arrête à la 3.12 : PyTorch, dont la voix a besoin,
+n'y publie rien de plus récent.
 
 Que le lint n'ait besoin **que de click et de la bibliothèque standard** est
 délibéré, et c'est la raison pour laquelle ce paquet vaut la peine d'être mis

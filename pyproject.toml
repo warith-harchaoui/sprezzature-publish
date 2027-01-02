@@ -70,9 +70,12 @@ dependencies = [
     # The one upper bound left in the suite, measured on 2026-12-29:
     # fastapi-mcp 0.4.0 (the latest) crashes on mcp 2.4.1 with
     # "Server.__init__() takes 2 positional arguments but 3 were given".
-    # mcp 2.4 also pulls cryptography 51, which has no wheel for macOS x86_64
-    # and fails to build there. Every other dependency carries a floor only.
+    # Every other dependency carries a floor only.
     "mcp<2.0",
+    # Intel Macs only: mcp pulls cryptography through pyjwt, whose last wheel
+    # for macOS x86_64 is 48.0.1. Above it, pip compiles Rust and the whole
+    # install fails (measured 2027-01-02). Other machines take the latest.
+    "cryptography<49; sys_platform == 'darwin' and platform_machine == 'x86_64'",
     # Plain, and 1.9.0, since 2026-11-01. It asked for
     # the sibling with an extra while the index served 1.5.0, where that
     # extra was the real thing and the base had no voice. 1.9.0 folded

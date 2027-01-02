@@ -88,7 +88,9 @@ package being useful. The extras are gone; `[dev]` is the test toolchain and
 is not one of them.
 
 Requires **Python 3.10** or later. The manifest sets a floor on each
-dependency and no upper bound, `mcp<2.0` aside (see `pyproject.toml`).
+dependency and no upper bound, `mcp<2.0` aside (see `pyproject.toml`). On an
+Intel Mac, Python stops at 3.12: PyTorch, which the voice needs, has published
+nothing newer there.
 
 The lint needing **only click and the standard library** is deliberate, and
 it is the reason this package is worth putting in a pre-commit hook: it runs

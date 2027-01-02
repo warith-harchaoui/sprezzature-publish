@@ -91,6 +91,13 @@ bumps the version to 1.11.0.
 - **The JSON envelope comes from os-helper.** `sprezzature_publish/_envelope.py`, one of the copies each brick kept, is gone. The front door and every script now import `os_helper.envelope` (os-helper 4.4.0, a new base dependency) and print byte-identical output. At import, the lint and the audit still load click and the standard library alone, since os-helper's envelope module needs no other package. A test imports the front door in a fresh interpreter and finds neither requests nor yaml loaded.
 - `FormatChoice`, the `--format` type that refuses `json`, now lives in `scripts/_click.py` only. Its message reads `JSON is asked for with --json, not --format json.`
 
+### Fixed
+
+- **The package installs on an Intel Mac again.** `mcp` pulls `cryptography`,
+  whose last wheel for macOS x86_64 is 48.0.1. Above it, the installer compiled
+  Rust sources and the whole install failed. Intel Macs now stop at 48.0.1;
+  every other machine takes the latest.
+
 ## [1.10.0] — 2026-12-19
 
 ### Fixed
