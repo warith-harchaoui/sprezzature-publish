@@ -350,6 +350,9 @@ def convert_one(
         )
     except OSError as exc:
         return Conversion(src, dst, False, f"unreadable: {exc.strerror or exc}")
+    if "\0" in source:
+        # Plain English in UTF-16 is valid UTF-8 with a NUL after each letter.
+        return Conversion(src, dst, False, "not text, skipped (NUL bytes): re-save it as UTF-8")
     out_dir.mkdir(parents=True, exist_ok=True)
     # Frontmatter is metadata for the tool that reads the file, not prose for
     # the reader. The Markdown library has no notion of it and renders it as
@@ -404,8 +407,10 @@ def convert_one(
     )
     dst.write_text(page, encoding="utf-8")
     mermaid = sum(1 for _line, info, _body in fenced_blocks(raw) if is_mermaid_fence(info))
-    msg = f"ok ({mermaid} Mermaid left as code: {MERMAID_ADVICE})" if mermaid else "ok"
-    return Conversion(src, dst, True, msg)
+    notes = [f"{mermaid} Mermaid left as code: {MERMAID_ADVICE}"] if mermaid else []
+    if missing := _pixels.images_left_behind(body_html, out_dir):
+        notes.append(f"images to copy beside the page: {', '.join(missing)}")
+    return Conversion(src, dst, True, f"ok ({'; '.join(notes)})" if notes else "ok")
 
 
 #: Folders under a source tree that hold somebody else's Markdown, never pages

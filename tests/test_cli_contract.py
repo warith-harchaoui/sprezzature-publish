@@ -44,6 +44,16 @@ def test_a_json_command_prints_one_successful_envelope(tmp_path: Path, capsys) -
     assert isinstance(envelope["data"], list)
 
 
+@pytest.mark.parametrize("module", [audit_site, lint_markdown])
+def test_a_usage_error_under_json_prints_the_failed_envelope(module, capsys) -> None:
+    """A mistyped option left stdout empty: the caller parsed nothing."""
+    with pytest.raises(SystemExit) as stop:
+        module.main(["--nope", "--json"])
+    captured = capsys.readouterr()
+    assert stop.value.code == 2 and "--nope" in captured.err
+    assert json.loads(captured.out)["error"]["type"] == "NoSuchOption"
+
+
 def test_an_audit_that_cannot_run_fails_with_an_envelope_and_exit_2(tmp_path: Path, capsys) -> None:
     missing = tmp_path / "nowhere"
     assert audit_site.main([str(missing), "--json"]) == 2

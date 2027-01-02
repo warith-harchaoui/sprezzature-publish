@@ -93,10 +93,44 @@ bumps the version to 1.11.0.
 
 ### Fixed
 
+- **A mistyped option answers under `--json`.** The command printed its message on
+  stderr and left stdout empty, so a caller parsing JSON got nothing. It now
+  prints the failed envelope too. The exit code stays 2.
 - **The package installs on an Intel Mac again.** `mcp` pulls `cryptography`,
   whose last wheel for macOS x86_64 is 48.0.1. Above it, the installer compiled
   Rust sources and the whole install failed. Intel Macs now stop at 48.0.1;
   every other machine takes the latest.
+- **`indexes` no longer announces what is not a page.** Run after `icons`, as the
+  README says, it listed `head.html` in `sitemap.xml` and `llms.txt`, along with
+  the pages marked `noindex`. It missed a `blog/` beside `index.html`. It now
+  gives the audit's own answer, takes the name of the site from `README.html`,
+  refuses a `--root` that does not exist instead of creating it, says when
+  `--rss` found no posts.
+- A post built beside its Markdown source has one entry in the feed, not two.
+- **`cta` keeps the answers given in the terminal.** Without `--write` they were
+  asked for, then lost. They go to `ctas.yaml` in the site folder, where `faq`
+  and `findable` look.
+- **A mistyped `--ctas` stops `cta`, `faq` and `findable`** (exit 2). It read as
+  "no plan declared". A plan that cannot be read exits 2 too, not 1 like a
+  finding.
+- **A page that is not text stops the audit** (exit 2, one line that names it).
+  `audit`, `cta`, `faq` and `findable` judged a UTF-16 page as an empty one, or
+  left it out of its folder's report. `indexes` refuses it too, `html` skips it,
+  `lint` exits 2 when it could read none of the files it was given.
+- **`html` names the images to copy.** The pages were written and their images
+  were not, with no word said. The 2x twin of an image whose name holds a space
+  is found again: the space ended its URL in the `srcset`.
+- `faq` keeps the site's own short answer to a question asked in a heading, which
+  vanished from the draft when it shared no word with the question. `faq --audit`
+  on a site with no FAQ says so, where it said that every FAQ was consistent.
+- `lint --fix` leaves the line endings of a Windows file alone. A link to
+  `my%20guide.md` finds `my guide.md`. `lint --ai` says when the model did not
+  answer.
+- `icons logo.svg --raster logo.png` no longer asks for `--raster`. `changelog`
+  refuses a `--repos-root` that does not exist. The audit reads a site built under
+  a folder named `.private` or `venv`.
+- The documents no longer promise a feed of any neighbouring repository.
+  `changelog` reads sprezzature's.
 
 ## [1.10.0] — 2026-12-19
 

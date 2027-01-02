@@ -580,6 +580,9 @@ def _run(args: SimpleNamespace) -> int:
     """Write the feeds the parsed flags ask for; return the exit code."""
 
     base_url: str = args.base_url.rstrip("/")
+    if not args.repos_root.is_dir():
+        # A mistyped root wrote a feed of no entries over the real one, exit 0.
+        raise click.UsageError(f"--repos-root {args.repos_root}: no such folder")
     repos_root: Path = args.repos_root.resolve()
     out_dir: Path = args.out.resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -592,7 +595,8 @@ def _run(args: SimpleNamespace) -> int:
         found = parse_changelog(changelog_path, package)
         per_package_counts[package] = len(found)
         if not found:
-            _note(f"  ⚠ {changelog_path}: no dated release headings found")
+            why = "no dated release headings found" if changelog_path.is_file() else "no such file"
+            _note(f"  ⚠ {changelog_path}: {why}")
         all_entries.extend(found)
 
     # Newest first; tie-break on package name for a stable, reproducible order.

@@ -41,7 +41,7 @@ Via the front door: `make-site lint docs/` (or
 | `MDX002` | warning | Multi-line display math without `\\` or an `align/gather` environment. |
 | `MDX003` | error | Inside `\begin{align}` / `aligned` / `gather`, a non-trailing line is missing `\\`. |
 | `MMD001` | warning | A fenced Mermaid block: redraw it with `sprezzature-figures`. |
-| `MD000` | warning | The file is not valid UTF-8, so it was skipped. |
+| `MD000` | warning | The file is not UTF-8 text, so it was skipped. When each file was skipped, the command exits `2`. |
 
 `MD001`, `MD050`, `MDX001`, `MDX003` flip the exit code to `1`.
 The rest are informational.

@@ -109,7 +109,7 @@ from cta import (  # noqa: E402
     LEARN,
     CtaPlan,
     CtaSpec,
-    load_ctas,
+    declared_plan,
     money_pages,
     render_findings,
 )
@@ -843,7 +843,9 @@ def next_step(stage: str, plan: CtaPlan | None, sources: list[Source], lang: str
     if sources:
         page = sources[0].page
         href = "/" + re.sub(r"\.(md|markdown)$", ".html", page)
-        label = sources[0].heading or ("Read more" if lang != "fr" else "En savoir plus")
+        # A heading that is the question itself would repeat it after its answer.
+        heading = "" if sources[0].heading.endswith("?") else sources[0].heading
+        label = heading or ("Read more" if lang != "fr" else "En savoir plus")
         return md_link(label, href)
     return ""
 
@@ -962,6 +964,10 @@ def build_faq(
                     ans.notes.append(note)
             if not ans.answer:
                 text = extract_answer(q, sources, product)
+                if not text and q.origin == "heading":
+                    # The author's own answer, under the question: "Six weeks."
+                    # shares no word with it, and left the draft without a word.
+                    text = " ".join(sentences(sources[0].text)[:2])
                 if text:
                     ans.answer, ans.sources, ans.drafted_by = text, sources, "extract"
         if not ans.answer:
@@ -1458,17 +1464,17 @@ def cli(
             pages = read_site(target)
             for path in written:
                 click.echo(f"→ Rewrote the FAQPage markup of {path}", err=True)
-        ctas_file = ctas_path or (site / "ctas.yaml")
-        plan = load_ctas(ctas_file) if ctas_file.is_file() else None
+        plan = declared_plan(ctas_path, site)
         findings = audit_faq(pages, organization=plan.organization if plan else "")
         if as_json:
             emit(json.loads(render_json(findings)))
         else:
-            click.echo(render_findings(findings) if findings else "Every FAQ is consistent.")
+            asked = any(p.faq or p.jsonld_faq for p in pages)
+            clean = "Every FAQ is consistent." if asked else "No FAQ on these pages: nothing checked."
+            click.echo(render_findings(findings) if findings else clean)
         return 1 if any(f.severity == ERROR for f in findings) else 0
 
-    ctas_file = ctas_path or (site / "ctas.yaml")
-    plan = load_ctas(ctas_file) if ctas_file.is_file() else None
+    plan = declared_plan(ctas_path, site)
     if plan is None:
         click.echo(
             "No ctas.yaml: questions are ranked without the site's calls to action, and "

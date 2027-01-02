@@ -58,6 +58,7 @@ from __future__ import annotations
 
 import re
 import sys
+import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
@@ -270,7 +271,8 @@ def lint_local_links(path: Path, text: str) -> list[Finding]:
         rel = href.split("#", 1)[0].split("?", 1)[0]
         if not rel:
             continue
-        target = (parent / rel).resolve()
+        # "my%20guide.md" is how a file name with a space is linked.
+        target = (parent / urllib.parse.unquote(rel)).resolve()
         if not target.exists():
             line = text[: m.start()].count("\n") + 1
             findings.append(
@@ -411,7 +413,9 @@ def ai_caption_latex(latex_src: str, lang: str, model: str) -> str | None:
     )
     try:
         return _ask(prompt, model).strip('"').strip()
-    except Exception:  # pylint: disable=broad-except
+    except Exception as exc:  # pylint: disable=broad-except
+        # Said, not swallowed: without a server, --ai printed nothing at all.
+        print(f"--ai: no caption, {type(exc).__name__}: {exc}", file=sys.stderr)
         return None
 
 
@@ -444,6 +448,9 @@ def lint_file(
             [Finding(path, 1, "MD000", WARNING, f"Skipped — not valid UTF-8: {exc}")],
             [],
         )
+    if "\0" in text:
+        # Plain English in UTF-16 is valid UTF-8 with a NUL after each letter.
+        return [Finding(path, 1, "MD000", WARNING, "Skipped — not text: it holds NUL bytes")], []
     findings: list[Finding] = []
     for rule in STATIC_RULES:
         findings.extend(rule(path, text))
@@ -453,7 +460,10 @@ def lint_file(
     if fix:
         new_text = fix_trailing_whitespace(text)
         if new_text != text:
-            path.write_text(new_text, encoding="utf-8")
+            # The line endings stay as they were: text mode reads CRLF as LF,
+            # and the repair rewrote every line of a Windows file.
+            newline = "\r\n" if b"\r\n" in path.read_bytes() else "\n"
+            path.write_text(new_text, encoding="utf-8", newline=newline)
             text = new_text
 
     ai_notes: list[str] = []
@@ -587,6 +597,9 @@ def _run(args: SimpleNamespace) -> int:
         all_findings.extend(findings)
         if notes:
             all_ai_notes.append((path, notes))
+    if sum(f.rule == "MD000" for f in all_findings) == len(targets):
+        # Every file was skipped: exit 0 would pass a gate that read nothing.
+        raise ValueError(f"no file could be read as UTF-8 text under {args.target}")
 
     if args.as_json:
         emit(

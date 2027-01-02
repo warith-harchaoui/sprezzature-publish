@@ -37,7 +37,7 @@ Material, Hugo ou Astro ; celui-ci ne les concurrence pas et le dit.
 | `sprezzature-publish-indexes` | `robots.txt`, `sitemap.xml`, `llms.txt`, `llms-full.txt`, un flux Atom (RSS avec `--rss`), `humans.txt`. |
 | `sprezzature-publish-meta` | Open Graph, Twitter Card et Schema.org JSON-LD (JSON for Linked Data, un bloc invisible qui dit aux moteurs « cette page est un article, de tel auteur, à telle date »), rédigés par un modèle local. |
 | `sprezzature-publish-plain` | réécrire la prose à un niveau de lecture visé, en gardant les termes que vous nommez. |
-| `sprezzature-publish-changelog` | le `CHANGELOG.md` de chaque dépôt voisin sous `--repos-root` devient un seul flux Atom et RSS (Really Simple Syndication, un flux qui affiche les nouveaux billets dans une application de lecture, sans visiter le site), une version datée par entrée. |
+| `sprezzature-publish-changelog` | le `CHANGELOG.md` de chaque dépôt sprezzature sous `--repos-root` devient un seul flux Atom et RSS (Really Simple Syndication, un flux qui affiche les nouveaux billets dans une application de lecture, sans visiter le site), une version datée par entrée. |
 | `sprezzature-publish-narrate` | narrer un billet avec une voix locale, et écrire la piste temporisée à côté de l'audio. |
 | `sprezzature-publish-readalong` | lier cette narration à la page, pour que la phrase prononcée soit surlignée. |
 
@@ -105,6 +105,10 @@ make-site indexes --root site/ --base-url https://exemple.fr
 make-site meta site/index.html       # demande un modèle local
 ```
 
+Chaque page garde le nom de sa source. `README.md` devient `README.html`, à
+renommer `index.html` quand c'est l'accueil. Les images restent où elles sont ; la
+ligne affichée pour une page nomme celles à copier à côté d'elle.
+
 ### Et pour un site qui existe déjà — le vôtre ou celui d'un autre
 
 Aucun Markdown n'est requis ici : l'auditeur lit le HTML posé, un dossier,
@@ -135,7 +139,7 @@ AEO) finissent sur la même question : une fois le lecteur arrivé, que
 doit-il faire ? C'est donc la première entrée, demandée et non devinée.
 
 ```sh
-make-site cta site/                     # ce que le site propose, puis : lequel sert-il ?
+make-site cta site/                     # ce que le site propose, lequel il sert : site/ctas.yaml
 make-site faq site/ > faq.md            # la FAQ qui manque, en brouillon
 make-site faq site/ --audit --fix       # le FAQPage reconstruit depuis la FAQ visible
 make-site findable site/ --base-url https://exemple.fr

@@ -180,6 +180,7 @@ from site_indexes import (  # noqa: E402
     _file_date,
     _format_url,
     discover_pages,
+    refuse_binary,
     render_robots,
     render_sitemap,
     served_pages,
@@ -992,10 +993,17 @@ def is_url(target: str) -> bool:
 def gather_pages(target: Path) -> list[Path]:
     """Collect the HTML pages under a directory, or the single file given."""
     if target.is_file():
+        refuse_binary(target)
         return [target]
     out: list[Path] = []
     for p in target.rglob("*.html"):
-        if p.is_file() and not any(part in EXCLUDE_DIRS for part in p.parts) and not is_fragment(p):
+        # Below the folder named, never the whole path: a site built under
+        # somebody's .private/ or venv/ had every page skipped.
+        inside = p.relative_to(target).parts
+        if not p.is_file() or any(part in EXCLUDE_DIRS for part in inside):
+            continue
+        refuse_binary(p)
+        if not is_fragment(p):
             out.append(p)
     return sorted(out)
 

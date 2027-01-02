@@ -101,7 +101,7 @@ for reading a request back as a tool.
 | `indexes` | "SEO", "sitemap", "robots.txt", "llms.txt", "RSS (Really Simple Syndication, a feed a reader app follows)", "why doesn't Google see it" |
 | `meta` | "the link preview looks wrong", "OG (Open Graph, the tags that decide a shared link's preview card) card", "Twitter card", "Schema.org" |
 | `plain` | "simplify this", "write it for a wider audience", "rewrite at grade 8" |
-| `changelog` | "a feed from my CHANGELOG", "one feed for all my repositories' releases" |
+| `changelog` | "the sprezzature release feed": it reads the sprezzature repositories, no other |
 | `narrate` | "read this post aloud", "podcast my blog", "text to speech" |
 | `readalong` | "highlight the sentence being spoken", "follow along while it reads" |
 

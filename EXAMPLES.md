@@ -41,6 +41,12 @@ sprezzature-publish-html docs/ --out site/ --katex-base ./vendor/katex
 left alone it references the public CDN (content delivery network, servers
 around the world that hand each reader a copy of a file from nearby).
 
+The line printed for a page names the images to copy beside it:
+
+```text
+README.md → site/README.html: ok (images to copy beside the page: docs/images/bowl.png)
+```
+
 ## One logo to the whole icon set
 
 ```bash
@@ -95,16 +101,18 @@ script.
 ## Lead readers to what the site is for
 
 ```bash
-sprezzature-publish-cta site/ --write ctas.yaml
-sprezzature-publish-cta site/ --ctas ctas.yaml
+sprezzature-publish-cta site/ --write site/ctas.yaml
+sprezzature-publish-cta site/
 sprezzature-publish-faq site/ --format html -o faq.html
 sprezzature-publish-faq site/ --hints questions.csv
 sprezzature-publish-faq site/ --audit --fix
-sprezzature-publish-findable site/ --ctas ctas.yaml --base-url https://example.org --fix
+sprezzature-publish-findable site/ --base-url https://example.org --fix
 ```
 
 `cta` asks which action the site is for when the terminal is interactive,
-and `--no-ask` drafts the plan without asking. `faq` drafts with the local
+and `--no-ask` drafts the plan without asking. The plan goes into
+`site/ctas.yaml`, where the three commands look for it. To use another file, pass
+`--ctas`. `faq` drafts with the local
 model unless `--no-llm`, which keeps the site's own sentences; `--hints`
 takes real questions, one per line, and ranks them first. `findable`
 puts the money pages first and tags each finding with the goals it serves.
@@ -155,9 +163,9 @@ sprezzature-publish-changelog --repos-root .. --out ../web
 sprezzature-publish-changelog --repos-root .. --out ../web --rss-only
 ```
 
-Every `CHANGELOG.md` in the repositories beside each other under
-`--repos-root` is read, and each dated release heading becomes one entry of
-a combined `feed.atom` / `feed.xml`. An `## [Unreleased]` with no date is
+`sprezzature-publish-changelog` builds sprezzature's own feed. It reads the
+`CHANGELOG.md` of each sprezzature repository under `--repos-root`.
+Each dated release heading becomes one entry of a combined `feed.atom` / `feed.xml`. An `## [Unreleased]` with no date is
 left out.
 
 ## Read a post aloud, and follow it on the page

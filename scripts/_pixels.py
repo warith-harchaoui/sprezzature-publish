@@ -257,7 +257,8 @@ def _dress_one(tag: str, base_dir: Path, first: bool) -> str:
         w, h = w // 2, h // 2
     elif twin is not None and "srcset" not in attrs:
         twin_src = src.rsplit("/", 1)
-        twin_src[-1] = twin.name
+        # Quoted: in a srcset, a space ends the URL.
+        twin_src[-1] = urllib.parse.quote(twin.name, safe="@")
         add["srcset"] = f"{src} 1x, {'/'.join(twin_src)} 2x"
     if "width" not in attrs and "height" not in attrs:
         add["width"], add["height"] = str(w), str(h)
@@ -272,6 +273,23 @@ def _dress_one(tag: str, base_dir: Path, first: bool) -> str:
     )
     end = tag.rstrip(">").rstrip("/").rstrip()
     return f"{end}{extra}{' /' if tag.endswith('/>') else ''}>"
+
+
+def images_left_behind(body_html: str, out_dir: Path) -> list[str]:
+    """The relative images of a page that do not sit beside it in ``out_dir``.
+
+    The pages are written, their images are not: a page built into ``site/``
+    from ``docs/`` shows a broken picture until ``docs/images`` is copied too.
+    """
+    missing: list[str] = []
+    for tag in _IMG_RE.findall(body_html):
+        src = html.unescape(dict(_ATTR_RE.findall(tag)).get("src", ""))
+        if not src or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:|^/", src):
+            continue
+        rel = urllib.parse.unquote(src.split("?")[0].split("#")[0])
+        if not (out_dir / rel).is_file() and rel not in missing:
+            missing.append(rel)
+    return missing
 
 
 def dress_images(body_html: str, base_dir: Path) -> str:

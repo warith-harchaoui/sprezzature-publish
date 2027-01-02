@@ -57,6 +57,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _mdtext import load_yaml  # noqa: E402
+from site_indexes import refuse_binary  # noqa: E402
 
 # ── What is read, and what is not ──────────────────────────────────────────
 
@@ -904,7 +905,10 @@ def _is_repository_note(path: Path, root: Path) -> bool:
 
 
 def read_file(path: Path, root: Path) -> PageContent | None:
-    """Read one file under ``root``, or ``None`` when it is not content."""
+    """Read one file under ``root``, or ``None`` when it is not content.
+
+    Raises :class:`ValueError` for a page that is not UTF-8 text.
+    """
     fmt = FORMATS.get(path.suffix.lower())
     if fmt is None or path.name.lower() in SKIP_FILES or ".min." in path.name.lower():
         return None
@@ -913,6 +917,8 @@ def read_file(path: Path, root: Path) -> PageContent | None:
     try:
         if path.stat().st_size > MAX_BYTES:
             return None
+        if fmt in {"html", "php", "md"}:
+            refuse_binary(path)
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None

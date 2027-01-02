@@ -579,7 +579,21 @@ def load_ctas(path: Path) -> CtaPlan:
     except Exception as exc:  # noqa: BLE001 - every way a plan file can be wrong
         # A ctas.yaml written as a list, or with a YAML typo, ended in an
         # AttributeError traceback in cta, faq and findable alike.
-        raise click.ClickException(f"{path}: not a usable calls-to-action plan ({exc})") from exc
+        broken = click.ClickException(f"{path}: not a usable calls-to-action plan ({exc})")
+        broken.exit_code = 2  # the check could not run, which is not a finding
+        raise broken from exc
+
+
+def declared_plan(ctas_path: Path | None, site: Path) -> CtaPlan | None:
+    """The plan ``--ctas`` names, else the site's own ``ctas.yaml``, else ``None``.
+
+    Only the default may be absent. A mistyped ``--ctas`` used to read as "no
+    plan declared", so the report judged the site against nothing.
+    """
+    if ctas_path is not None and not ctas_path.is_file():
+        raise FileNotFoundError(f"no such file: {ctas_path}")
+    path = ctas_path or (site / "ctas.yaml")
+    return load_ctas(path) if path.is_file() else None
 
 
 def plan_from_dict(data: dict[str, Any]) -> CtaPlan:
@@ -830,7 +844,7 @@ def audit_ctas(pages: list[PageContent], plan: CtaPlan) -> list[Finding]:
                 "CTA000",
                 ERROR,
                 "No call to action is declared, so nothing can be audited against one.",
-                "sprezzature-publish-cta <site> --write ctas.yaml",
+                "sprezzature-publish-cta <site> --write <site>/ctas.yaml",
             )
         ]
     held = carriers(pages, plan)
@@ -1001,8 +1015,8 @@ def render_findings(findings: list[Finding], per_rule: int = 8) -> str:
         "Examples:\n\n"
         "\b\n"
         "  sprezzature-publish-cta site/                    # detect, then ask\n"
-        "  sprezzature-publish-cta site/ --write ctas.yaml --no-ask\n"
-        "  sprezzature-publish-cta site/ --ctas ctas.yaml   # audit the pages\n"
+        "  sprezzature-publish-cta site/ --write site/ctas.yaml --no-ask\n"
+        "  sprezzature-publish-cta site/                    # again: audit the pages against it\n"
         "  sprezzature-publish-cta site/ --json\n"
     ),
 )
@@ -1053,12 +1067,14 @@ def cli(
     candidates = detect_ctas(pages)
 
     site = target if target.is_dir() else target.parent
-    path = ctas_path or (site / "ctas.yaml")
-    plan: CtaPlan | None = load_ctas(path) if path.is_file() else None
+    plan: CtaPlan | None = declared_plan(ctas_path, site)
     if plan is None:
         interactive = sys.stdin.isatty() and not as_json
         if ask if ask is not None else interactive:
             plan = ask_plan(candidates, top=top)
+            # Answers given in the terminal are kept where faq and findable
+            # look for them; without --write they were asked for, then lost.
+            write_path = write_path or site / "ctas.yaml"
         elif write_path:
             plan = draft_plan(candidates)
         if plan is not None and write_path:
@@ -1080,7 +1096,7 @@ def cli(
         if plan is None:
             click.echo(
                 "\nNo ctas.yaml yet. Run again in a terminal to be asked, or pass "
-                "--write ctas.yaml --no-ask for a draft to edit.",
+                f"--write {site / 'ctas.yaml'} --no-ask for a draft to edit.",
                 err=True,
             )
         elif findings:

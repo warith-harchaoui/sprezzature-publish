@@ -153,7 +153,7 @@ def root() -> RedirectResponse:
     summary="Check which halves of this package are installed here",
 )
 def health() -> dict:
-    """Liveness, plus which optional extras this deployment actually has."""
+    """Liveness, plus whether the renderer and the model client import here."""
     return {
         "status": "ok",
         "version": __version__,

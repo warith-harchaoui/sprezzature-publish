@@ -95,7 +95,7 @@ from audit_site import ERROR, INFO, WARNING, Finding  # noqa: E402
 from cta import (  # noqa: E402
     CtaPlan,
     audit_ctas,
-    load_ctas,
+    declared_plan,
     money_pages,
     normalize,
     partials,
@@ -561,7 +561,7 @@ def fix_site(root: Path, *, base_url: str, lang: str) -> list[str]:
         "Examples:\n\n"
         "\b\n"
         "  sprezzature-publish-findable site/\n"
-        "  sprezzature-publish-findable site/ --ctas ctas.yaml --base-url https://example.org --fix\n"
+        "  sprezzature-publish-findable site/ --base-url https://example.org --fix\n"
         "  sprezzature-publish-findable https://example.org/pricing\n"
         "  sprezzature-publish-findable site/ --json\n"
     ),
@@ -605,7 +605,7 @@ def cli(
             raise OSError(f"could not fetch {target}")
         path = urllib.parse.urlsplit(target).path.lstrip("/") or "index.html"
         page = read_text(body, path if "." in Path(path).name else path + "/index.html", "html")
-        plan = load_ctas(ctas_path) if ctas_path and ctas_path.is_file() else None
+        plan = declared_plan(ctas_path, Path()) if ctas_path else None
         parsed = urllib.parse.urlsplit(target)
         heads = au.audit_page(target, au.scan_page(body), have_base_url=True)
         heads += au.audit_remote_indexes(f"{parsed.scheme}://{parsed.netloc}")
@@ -621,8 +621,7 @@ def cli(
         pages = read_site(root)
         if not pages:
             raise ValueError(f"nothing to read under {root}")
-        ctas_file = ctas_path or (site / "ctas.yaml")
-        plan = load_ctas(ctas_file) if ctas_file.is_file() else None
+        plan = declared_plan(ctas_path, site)
         report = findable(pages, plan, root=site, base_url=base_url)
 
     if as_json:

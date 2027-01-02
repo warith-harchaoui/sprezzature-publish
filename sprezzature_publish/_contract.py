@@ -51,17 +51,23 @@ def guard(call: Callable[[], int], *, as_json: bool, failure_exit: int = 1) -> i
     ``call`` runs the command outside click's standalone mode and returns an
     exit code. A failure that comes from outside the code prints one
     ``Error: <type>: <message>`` line on stderr and returns ``failure_exit``
-    (2 for a yes/no check, as grep does). Ctrl-C returns 130. Usage errors,
-    ``--help`` and any other exception go through untouched.
+    (2 for a yes/no check, as grep does). Ctrl-C returns 130. A usage error
+    keeps its message and its exit 2; under JSON it prints the failed envelope
+    too. ``--help`` and any other exception go through untouched.
 
     >>> guard(lambda: 0, as_json=False)
     0
     """
     try:
         return call()
-    # click's Exit and Abort are RuntimeErrors; a usage error is the
-    # caller's to show. All three pass untouched.
-    except (click.exceptions.UsageError, click.exceptions.Exit, click.Abort):
+    # click's Exit and Abort are RuntimeErrors: they pass untouched.
+    except (click.exceptions.Exit, click.Abort):
+        raise
+    except (click.UsageError, SystemExit) as exc:
+        # ``_click.run_command`` shows a usage error on stderr, then exits 2.
+        usage = exc.__context__ if isinstance(exc, SystemExit) else exc
+        if isinstance(usage, click.UsageError):
+            _failed(as_json, type(usage).__name__, usage.format_message())
         raise
     except click.ClickException as exc:
         _failed(as_json, type(exc).__name__, exc.format_message())

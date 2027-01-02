@@ -272,6 +272,27 @@ def _format_url(base_url: str, rel_path: Path) -> str:
 HTML_SUFFIXES: frozenset[str] = frozenset({".html", ".htm", ".php"})
 
 
+#: How much of a file is searched for a NUL: git's own test for a binary file.
+_BINARY_HEAD: int = 8000
+
+
+def refuse_binary(path: Path) -> None:
+    """
+    Raise ``ValueError`` when ``path`` holds no text a page is made of.
+
+    A picture, or a page saved as UTF-16, decodes as UTF-8 to characters no
+    tag is made of. The audits then judged an empty page, and a folder's only
+    unreadable page left the sitemap without a word. Each holds a NUL byte near
+    its start, which a UTF-8 page does not.
+    """
+    with path.open("rb") as handle:
+        if b"\0" in handle.read(_BINARY_HEAD):
+            raise ValueError(
+                f"{path} is not UTF-8 text: it holds NUL bytes, as a binary file or a "
+                "UTF-16 page does. Save it as UTF-8."
+            )
+
+
 def _read_text(path: Path) -> str:
     """
     A page's text for the indexes, never a reason to stop writing them.
@@ -428,6 +449,31 @@ def served_pages(pages: list[Path]) -> list[Path]:
         return bool(keys & built)
 
     return [p for p in pages if p.suffix.lower() != ".md" or not _has_build(p)]
+
+
+def announced_pages(root: Path) -> list[Path]:
+    """
+    The pages the sitemap and ``llms.txt`` name, relative to ``root``.
+
+    The audit already answered this for ``--fix``, and this command kept an
+    answer of its own: it announced ``head.html``, the snippet that
+    ``sprezzature-publish-icons`` writes at the site root, and the pages that
+    ask not to be indexed, and it missed a ``blog/`` beside ``index.html``.
+    A file with neither document tag nor ``<title>`` is a snippet.
+    """
+    # Here and not at the top: audit_site imports this module.
+    from audit_site import is_fragment, is_noindex, sitemap_pages
+
+    def hidden(page: Path) -> bool:
+        if page.suffix.lower() not in HTML_SUFFIXES:
+            return False
+        path = root / page
+        refuse_binary(path)
+        untitled = not re.search(r"<title\b", _read_text(path), re.I)
+        return is_noindex(path) or (untitled and is_fragment(path))
+
+    found = {*served_pages(discover_pages(root)), *sitemap_pages(root)}
+    return sorted(page for page in found if not hidden(page))
 
 
 # ── robots.txt ────────────────────────────────────────────────────────────
@@ -982,6 +1028,10 @@ def discover_posts(feed_dir: Path) -> list[tuple[Path, str, str, str]]:
             # ``index.{html,md}`` at the feed root is the listing page; skip it.
             if p.name.lower() in {"index.html", "index.md"} and p.parent == feed_dir:
                 continue
+            # Built beside its source, a post was announced twice, once as raw
+            # Markdown. The page wins, as it does in the sitemap.
+            if p.suffix == ".md" and p.with_suffix(".html").is_file():
+                continue
             stat = p.stat()
             updated = (
                 datetime.datetime.fromtimestamp(stat.st_mtime, tz=datetime.timezone.utc)
@@ -1156,6 +1206,9 @@ def _run(args: SimpleNamespace) -> int:
         raise click.UsageError(str(exc)) from exc
     cta_urls: list[str] = [url for _, url in ctas]
 
+    if not args.root.is_dir():
+        # A mistyped root was created, then given an empty sitemap, with exit 0.
+        raise click.UsageError(f"--root {args.root}: no such folder")
     root: Path = args.root.resolve()
     out_dir: Path = (args.out or root).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1164,7 +1217,8 @@ def _run(args: SimpleNamespace) -> int:
     # Project metadata: prefer the README's title; fall back to the folder name.
     project_name: str = args.name
     if not project_name:
-        for candidate in ("README.md", "index.html", "index.md"):
+        # README.html is the landing page sprezzature-publish-html wrote.
+        for candidate in ("README.md", "index.html", "index.md", "README.html"):
             path = root / candidate
             if path.is_file():
                 project_name = _read_title(path)
@@ -1184,7 +1238,7 @@ def _run(args: SimpleNamespace) -> int:
     # Every source, for llms-full.txt; the pages a visitor reaches, for the
     # sitemap and llms.txt.
     sources: list[Path] = discover_pages(root)
-    pages: list[Path] = served_pages(sources)
+    pages: list[Path] = announced_pages(root)
     # The day each page last changed, not the day of the build: a lastmod
     # that moves on every run for every page tells a crawler nothing, and
     # Google says it ignores the field on a site where it is never accurate.
@@ -1305,6 +1359,8 @@ def _run(args: SimpleNamespace) -> int:
             _note(f"→ Wrote {feed_path} ({len(posts)} post(s){audio_note})")
         else:
             _note(f"→ No posts found in {feed_dir}; skipping feed.")
+    elif args.rss or args.feed_from is not None:
+        _note("→ No folder of posts found; skipping feed. Name it with --feed-from.")
 
     # 5. humans.txt (opt-in or AUTHORS-driven)
     authors = read_authors(root)

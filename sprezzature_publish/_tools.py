@@ -69,7 +69,7 @@ TOOLS: dict[str, tuple[str, str]] = {
     ),
     "changelog": (
         "changelog_feed",
-        "Every sibling repository's CHANGELOG.md becomes one dated Atom and RSS "
+        "The CHANGELOG.md of each sprezzature repository becomes one dated Atom and RSS "
         "feed, a release per entry.",
     ),
     "narrate": (

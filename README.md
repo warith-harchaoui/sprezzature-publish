@@ -36,7 +36,7 @@ Astro instead; this does not compete with them and says so.
 | `sprezzature-publish-indexes` | `robots.txt`, `sitemap.xml`, `llms.txt`, `llms-full.txt`, an Atom feed (RSS with `--rss`), `humans.txt`. |
 | `sprezzature-publish-meta` | Open Graph, Twitter Card and Schema.org JSON-LD (JSON for Linked Data, a hidden block telling search engines "this page is an article, by this author, on this date"), drafted by a local model. |
 | `sprezzature-publish-plain` | rewrite prose at a target reading grade, keeping the terms you name. |
-| `sprezzature-publish-changelog` | the `CHANGELOG.md` of every sibling repository under `--repos-root` becomes one Atom and RSS (Really Simple Syndication, a feed that lets a reader app show a site's new posts without visiting it) feed, a dated release per entry. |
+| `sprezzature-publish-changelog` | the `CHANGELOG.md` of each sprezzature repository under `--repos-root` becomes one Atom and RSS (Really Simple Syndication, a feed that lets a reader app show a site's new posts without visiting it) feed, a dated release per entry. |
 | `sprezzature-publish-narrate` | narrate a post with a local voice, and write the timed track beside the audio. |
 | `sprezzature-publish-readalong` | bind that narration to the page, so the sentence being spoken is highlighted. |
 
@@ -115,7 +115,13 @@ sprezzature-publish-html README.md --out site/
 sprezzature-publish-html docs/ --out site/docs/
 sprezzature-publish-icons logo.png --out site/
 sprezzature-publish-indexes --root site/ --base-url https://example.com
+```
 
+Each page keeps the name of its source. `README.md` becomes `README.html`, to
+rename `index.html` when it is the home page. The images stay where they are; the
+line printed for a page names the ones to copy beside it.
+
+```sh
 # Improve a site that already exists — yours, or somebody else's
 sprezzature-publish-audit public/ --base-url https://example.com            # report
 sprezzature-publish-audit public/ --base-url https://example.com --dry-run  # preview the repairs
@@ -131,7 +137,7 @@ question: once a reader arrives, what should they do? So that is the first
 input, asked rather than guessed.
 
 ```sh
-sprezzature-publish-cta site/                    # what the site links to, then: which one is it for?
+sprezzature-publish-cta site/                    # what it links to, which one it is for: site/ctas.yaml
 sprezzature-publish-faq site/ > faq.md           # the FAQ the site is missing, as a draft
 sprezzature-publish-faq site/ --audit --fix      # FAQPage markup rebuilt from the visible FAQ
 sprezzature-publish-findable site/ --base-url https://example.com

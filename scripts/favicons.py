@@ -159,7 +159,7 @@ def parse_hex(s: str) -> tuple[int, int, int]:
 # ── Image loading + resizing ────────────────────────────────────────────────
 
 
-def open_source(path: Path) -> tuple[Image.Image, bool]:
+def open_source(path: Path, *, raster_given: bool = False) -> tuple[Image.Image, bool]:
     """
     Open the source image as RGBA.
 
@@ -179,10 +179,11 @@ def open_source(path: Path) -> tuple[Image.Image, bool]:
     if path.suffix.lower() == ".svg":
         # Pillow does not rasterize SVG. We honor the SVG path by copying it
         # for ``favicon.svg`` and ask the user for a PNG via ``--raster``.
-        sys.stderr.write(
-            "Input is SVG. The .svg will be copied as favicon.svg, but raster\n"
-            "variants need a PNG source. Run again with --raster <png-path>.\n"
-        )
+        if not raster_given:
+            sys.stderr.write(
+                "Input is SVG. The .svg will be copied as favicon.svg, but raster\n"
+                "variants need a PNG source. Run again with --raster <png-path>.\n"
+            )
         return Image.new("RGBA", (1, 1)), True
     im = Image.open(path).convert("RGBA")
     return im, False
@@ -475,7 +476,7 @@ def _run(args: SimpleNamespace) -> int:
         raise click.BadParameter(f"no such file: {args.raster}", param_hint="--raster")
     args.out.mkdir(parents=True, exist_ok=True)
 
-    source_im, is_svg = open_source(args.source)
+    source_im, is_svg = open_source(args.source, raster_given=args.raster is not None)
     if is_svg and not args.raster:
         # The SVG path is preserved but the raster pipeline needs a PNG.
         shutil.copyfile(args.source, args.out / "favicon.svg")
